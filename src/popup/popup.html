@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="../common/style.css">
+  <style>
+    body { width: 340px; }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+    header strong { font-size: 15px; }
+    ul { list-style: none; margin: 0; padding: 4px 0; max-height: 380px; overflow-y: auto; }
+    li { display: flex; align-items: center; gap: 10px; padding: 8px 14px; }
+    li .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    li .icon { width: 18px; text-align: center; color: var(--muted); }
+    .empty { padding: 18px 14px; }
+    footer { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+    footer button { flex: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Regras de Requisição</strong>
+    <label class="muted" style="display:flex;gap:8px;align-items:center">Ativo <input type="checkbox" class="switch" id="enabled"></label>
+  </header>
+  <ul id="list"></ul>
+  <footer>
+    <button id="new" class="primary">Nova regra</button>
+    <button id="manage">Gerenciar</button>
+  </footer>
+  <script src="../common/types.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

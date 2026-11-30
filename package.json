@@ -1,0 +1,15 @@
+{
+  "name": "regras-requisicao",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Extensão do Firefox para regras de requisição HTTP",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "lint": "web-ext lint --ignore-files tests package.json package-lock.json README.md node_modules",
+    "start": "web-ext run --ignore-files tests package.json package-lock.json README.md node_modules",
+    "build": "web-ext build --overwrite-dest --ignore-files tests package.json package-lock.json README.md node_modules"
+  },
+  "devDependencies": {
+    "web-ext": "^8.10.0"
+  }
+}

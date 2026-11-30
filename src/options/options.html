@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Regras de Requisição</title>
+  <link rel="stylesheet" href="../common/style.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <aside>
+    <div class="aside-head">
+      <strong>Regras</strong>
+      <label class="muted global">Ativo <input type="checkbox" class="switch" id="enabled"></label>
+    </div>
+    <button class="primary wide" id="new">+ Nova regra</button>
+    <ul id="rules"></ul>
+    <div class="aside-foot">
+      <button id="export">Exportar</button>
+      <button id="import">Importar</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+  </aside>
+  <main id="editor"></main>
+
+  <div id="modal" class="modal" hidden>
+    <div class="sheet">
+      <div class="sheet-head"><strong>Nova regra</strong><button class="close" id="closeModal" aria-label="Fechar">✕</button></div>
+      <div id="typeList"></div>
+    </div>
+  </div>
+
+  <script src="../common/core.js"></script>
+  <script src="../common/engine.js"></script>
+  <script src="../common/types.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

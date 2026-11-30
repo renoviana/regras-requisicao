@@ -1,0 +1,24 @@
+{
+  "manifest_version": 2,
+  "name": "Regras de Requisição",
+  "version": "0.1.0",
+  "description": "Redireciona, reescreve, bloqueia, atrasa e modifica requisições e respostas HTTP, headers, user-agent e injeta scripts.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "regras-requisicao@local",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "permissions": ["webRequest", "webRequestBlocking", "storage", "scripting", "<all_urls>"],
+  "background": {
+    "scripts": ["src/common/core.js", "src/common/engine.js", "src/background/background.js"]
+  },
+  "browser_action": {
+    "default_title": "Regras de Requisição",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": "icons/icon.svg"
+  },
+  "options_ui": { "page": "src/options/options.html", "open_in_tab": true },
+  "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" }
+}

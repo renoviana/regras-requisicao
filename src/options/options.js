@@ -1,0 +1,450 @@
+'use strict';
+
+const { TYPES, USER_AGENTS, newRule } = globalThis.FRRTypes;
+const E = globalThis.FRREngine;
+const C = globalThis.FRRCore;
+
+const RESOURCE_TYPES = [
+  ['main_frame', 'Documento'], ['sub_frame', 'Iframe'], ['xmlhttprequest', 'XHR/Fetch'], ['script', 'Script'],
+  ['stylesheet', 'CSS'], ['image', 'Imagem'], ['font', 'Fonte'], ['media', 'Mídia'], ['websocket', 'WebSocket'], ['other', 'Outro'],
+];
+const URL_TYPES = ['redirect', 'replace', 'queryParam'];
+
+let rules = [];
+let selectedId = null;
+let draft = null; // cópia em edição da regra selecionada
+let dirty = false;
+
+// ---------- utilidades de DOM ----------
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (['value', 'checked', 'textContent', 'hidden'].includes(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+
+function touch() {
+  dirty = true;
+  const d = document.querySelector('.dirty');
+  if (d) d.textContent = 'Alterações não salvas';
+  refreshTester();
+}
+
+function text(obj, key, attrs) {
+  return h('input', Object.assign({ type: 'text', value: obj[key] == null ? '' : obj[key], oninput: (e) => { obj[key] = e.target.value; touch(); } }, attrs));
+}
+function area(obj, key, attrs) {
+  return h('textarea', Object.assign({ value: obj[key] == null ? '' : obj[key], spellcheck: 'false', oninput: (e) => { obj[key] = e.target.value; touch(); } }, attrs));
+}
+function select(obj, key, options, onchange) {
+  return h('select', { onchange: (e) => { obj[key] = e.target.value; touch(); if (onchange) onchange(); } },
+    options.map(([v, label]) => h('option', { value: v, selected: obj[key] === v ? true : null }, label)));
+}
+function check(obj, key, label, onchange) {
+  return h('label', { class: 'check' },
+    h('input', { type: 'checkbox', checked: !!obj[key], onchange: (e) => { obj[key] = e.target.checked; touch(); if (onchange) onchange(); } }), label);
+}
+function field(label, control, hint) {
+  return h('div', { class: 'field' }, h('label', {}, label), control, hint ? h('div', { class: 'muted' }, hint) : null);
+}
+function section(title, ...kids) {
+  return h('section', {}, h('h3', {}, title), kids);
+}
+
+/** Lista editável: cada item é renderizado por rowFn(item, remove). */
+function listEditor(arr, rowFn, makeNew, addLabel) {
+  const box = h('div');
+  const draw = () => {
+    box.textContent = '';
+    arr.forEach((item, i) => box.append(rowFn(item, () => { arr.splice(i, 1); touch(); draw(); })));
+    box.append(h('button', { onclick: () => { arr.push(makeNew()); touch(); draw(); } }, addLabel));
+  };
+  draw();
+  return box;
+}
+
+// ---------- armazenamento ----------
+async function loadRules() {
+  const data = await browser.storage.local.get({ enabled: true, rules: [] });
+  rules = data.rules;
+  document.getElementById('enabled').checked = data.enabled;
+}
+
+async function saveRules() {
+  await browser.storage.local.set({ rules });
+}
+
+// ---------- lista lateral ----------
+function renderList() {
+  const ul = document.getElementById('rules');
+  ul.textContent = '';
+  if (!rules.length) ul.append(h('li', { class: 'muted' }, 'Nenhuma regra.'));
+  for (const r of rules) {
+    const sw = h('input', {
+      type: 'checkbox', class: 'switch', checked: r.enabled !== false, title: 'Ligar/desligar',
+      onclick: (e) => e.stopPropagation(),
+      onchange: async (e) => {
+        r.enabled = e.target.checked;
+        if (draft && draft.id === r.id) draft.enabled = r.enabled;
+        await saveRules();
+        renderList();
+      },
+    });
+    ul.append(h('li', {
+      class: [r.id === selectedId ? 'sel' : '', r.enabled === false ? 'off' : ''].join(' '),
+      title: (TYPES[r.type] || {}).label,
+      onclick: () => select_(r.id),
+    }, h('span', { class: 'icon' }, (TYPES[r.type] || {}).icon || '•'), h('span', { class: 'name' }, r.name), sw));
+  }
+}
+
+function select_(id) {
+  if (dirty && !confirm('Descartar as alterações não salvas?')) return;
+  selectedId = id;
+  const r = rules.find((x) => x.id === id);
+  draft = r ? JSON.parse(JSON.stringify(r)) : null;
+  dirty = false;
+  renderList();
+  renderEditor();
+}
+
+// ---------- editor ----------
+function sourceSection(rule) {
+  const s = rule.source;
+  const isPage = rule.type === 'insertScript';
+  const kids = [
+    h('div', { class: 'row' },
+      h('span', { class: 'muted' }, 'Se'),
+      select(s, 'key', [['url', 'URL'], ['host', 'Host'], ['path', 'Path']]),
+      select(s, 'operator', [['contains', 'contém'], ['equals', 'é igual a'], ['regex', 'casa com regex'], ['wildcard', 'casa com wildcard']]),
+      h('div', { class: 'grow' }, text(s, 'value', { placeholder: 'ex.: api.exemplo.com, /\\/v1\\/(.*)/, *://*.site.com/*' }))),
+    h('div', { class: 'muted' }, isPage
+      ? 'Comparado com a URL da página (documento ou iframe).'
+      : 'Regex: /padrão/flags. Wildcard: * captura qualquer trecho. Os grupos viram $1, $2… no destino.'),
+  ];
+  if (!isPage) {
+    s.resourceTypes = s.resourceTypes || [];
+    s.methods = s.methods || [];
+    const methods = { v: s.methods.join(', ') };
+    kids.push(h('details', { open: (s.resourceTypes.length || s.methods.length) ? true : null },
+      h('summary', {}, 'Filtros (tipo de recurso e método)'),
+      field('Tipos de recurso (nenhum marcado = todos)', h('div', { class: 'chips' }, RESOURCE_TYPES.map(([v, label]) =>
+        h('label', { class: 'check' }, h('input', {
+          type: 'checkbox', checked: s.resourceTypes.includes(v),
+          onchange: (e) => {
+            s.resourceTypes = e.target.checked ? [...s.resourceTypes, v] : s.resourceTypes.filter((x) => x !== v);
+            touch();
+          },
+        }), label)))),
+      field('Métodos (separados por vírgula; vazio = todos)', h('input', {
+        type: 'text', value: methods.v, placeholder: 'GET, POST',
+        oninput: (e) => { s.methods = e.target.value.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean); touch(); },
+      }))));
+  }
+  return section('Condição', kids);
+}
+
+function headerOps(arr) {
+  return listEditor(arr, (op, remove) => h('div', { class: 'row' },
+    select(op, 'action', [['set', 'Definir'], ['add', 'Adicionar'], ['remove', 'Remover']]),
+    h('div', { class: 'grow' }, text(op, 'name', { placeholder: 'Nome' })),
+    h('div', { class: 'grow' }, text(op, 'value', { placeholder: 'Valor' })),
+    h('button', { class: 'danger', onclick: remove, title: 'Remover' }, '✕')),
+  () => ({ action: 'set', name: '', value: '' }), '+ Header');
+}
+
+function modSection(rule, isResponse) {
+  const mod = rule.mod;
+  const body = h('div');
+  const draw = () => {
+    body.textContent = '';
+    if (mod.mode === 'findReplace') {
+      body.append(
+        field('Procurar', text(mod, 'find')),
+        field('Trocar por', text(mod, 'replace'), mod.findIsRegex ? 'Pode usar $1, $2… dos grupos.' : null),
+        check(mod, 'findIsRegex', 'Procurar é regex (troca todas as ocorrências)', draw));
+    } else {
+      body.append(field(mod.mode === 'jsonMerge' ? 'JSON para mesclar (null apaga a chave)' : 'Novo corpo',
+        area(mod, 'value', { rows: 10, placeholder: mod.mode === 'jsonMerge' ? '{"usuario": {"vip": true}}' : '{"ok": true}' })));
+    }
+  };
+  draw();
+  return section(isResponse ? 'Resposta' : 'Corpo da requisição',
+    field('Modo', select(mod, 'mode', [['replace', 'Substituir o corpo inteiro'], ['findReplace', 'Procurar e trocar'], ['jsonMerge', 'Mesclar JSON']], draw)),
+    body,
+    isResponse ? field('Content-Type (opcional)', text(mod, 'contentType', { placeholder: 'application/json' })) : null,
+    h('div', { class: 'muted' }, isResponse
+      ? 'Vale para qualquer requisição (filterResponseData). O status HTTP não muda. Procurar/trocar e mesclar leem a resposta como UTF-8.'
+      : 'Só afeta fetch/XMLHttpRequest com corpo em texto. Submit de formulário HTML e corpo binário (FormData, Blob) passam sem alteração.'));
+}
+
+function typeSection(rule) {
+  switch (rule.type) {
+    case 'redirect':
+      return section('Redirecionar para', field('URL de destino', text(rule, 'destination', { placeholder: 'https://localhost:3000/$1' }), 'Use $1, $2… para os grupos capturados pela condição (regex ou wildcard).'));
+    case 'replace':
+      return section('Substituir na URL',
+        h('div', { class: 'row' }, h('div', { class: 'grow' }, text(rule, 'from', { placeholder: 'Trocar' })), h('span', {}, '→'), h('div', { class: 'grow' }, text(rule, 'to', { placeholder: 'Por' }))),
+        check(rule, 'fromIsRegex', 'O texto a trocar é regex (pode usar $1 no "Por")'));
+    case 'queryParam':
+      return section('Parâmetros', listEditor(rule.actions, (a, remove) => {
+        const row = h('div', { class: 'row' });
+        const draw = () => {
+          row.textContent = '';
+          row.append(select(a, 'action', [['add', 'Adicionar/definir'], ['remove', 'Remover'], ['removeAll', 'Remover todos']], draw));
+          if (a.action !== 'removeAll') row.append(h('div', { class: 'grow' }, text(a, 'name', { placeholder: 'Parâmetro' })));
+          if (a.action === 'add') row.append(h('div', { class: 'grow' }, text(a, 'value', { placeholder: 'Valor' })));
+          row.append(h('button', { class: 'danger', onclick: remove }, '✕'));
+        };
+        draw();
+        return row;
+      }, () => ({ action: 'add', name: '', value: '' }), '+ Ação'));
+    case 'requestBody':
+      return modSection(rule, false);
+    case 'response':
+      return modSection(rule, true);
+    case 'headers':
+      return [section('Headers da requisição', headerOps(rule.request)), section('Headers da resposta', headerOps(rule.response))];
+    case 'userAgent': {
+      const input = text(rule, 'userAgent', { placeholder: 'Mozilla/5.0 …' });
+      return section('User-Agent',
+        field('Dispositivo', select(rule, 'preset', [['', 'Personalizado'], ...USER_AGENTS.map(([n]) => [n, n])], () => {
+          const found = USER_AGENTS.find(([n]) => n === rule.preset);
+          if (found) { rule.userAgent = found[1]; input.value = found[1]; }
+        })),
+        field('Valor', input, 'Troca o header User-Agent e o navigator.userAgent da página.'));
+    }
+    case 'insertScript':
+      return section('Scripts',
+        check(rule, 'relaxCsp', 'Remover o CSP das páginas onde a regra casa (necessário para a maioria dos sites)'),
+        listEditor(rule.scripts, (s, remove) => {
+          const box = h('div', { class: 'item' });
+          const draw = () => {
+            box.textContent = '';
+            box.append(
+              h('div', { class: 'row' },
+                select(s, 'kind', [['js', 'JavaScript'], ['css', 'CSS']]),
+                select(s, 'source', [['code', 'Código'], ['url', 'URL']], draw),
+                select(s, 'runAt', [['end', 'Após o DOM carregar'], ['start', 'Início do documento']]),
+                h('div', { class: 'grow' }),
+                h('button', { class: 'danger', onclick: remove }, '✕')),
+              s.source === 'url' ? text(s, 'value', { placeholder: 'https://cdn.exemplo.com/script.js' }) : area(s, 'value', { rows: 8 }));
+          };
+          draw();
+          return box;
+        }, () => ({ kind: 'js', source: 'code', runAt: 'end', value: '' }), '+ Script'));
+    case 'cancel':
+      return section('Cancelar', h('div', { class: 'muted' }, 'Toda requisição que casar com a condição é bloqueada.'));
+    case 'delay':
+      return section('Atraso', field('Milissegundos (máx. 60000)', h('input', {
+        type: 'number', min: 0, max: E.MAX_DELAY_MS, step: 100, value: rule.delayMs,
+        oninput: (e) => { rule.delayMs = Number(e.target.value) || 0; touch(); },
+      })));
+    default:
+      return section('Tipo desconhecido', h('div', {}, rule.type));
+  }
+}
+
+let testerUrl = '';
+function testerSection() {
+  return section('Testar',
+    h('input', { type: 'text', id: 'testerUrl', value: testerUrl, placeholder: 'Cole uma URL para ver se a regra casa', oninput: (e) => { testerUrl = e.target.value; refreshTester(); } }),
+    h('div', { id: 'testerOut' }));
+}
+
+function refreshTester() {
+  const out = document.getElementById('testerOut');
+  if (!out || !draft) return;
+  out.textContent = '';
+  if (!testerUrl.trim()) return;
+  const m = C.matchSource(draft.source, testerUrl.trim(), {});
+  if (!m) {
+    out.append(h('div', { class: 'result no' }, 'Não casa.'));
+    return;
+  }
+  let msg = 'Casa' + (m.groups.length ? ` (grupos: ${m.groups.map((g, i) => `$${i + 1}=${g}`).join(', ')})` : '') + '.';
+  if (URL_TYPES.includes(draft.type)) {
+    const r = E.evaluateRequest([Object.assign({}, draft, { enabled: true })], { url: testerUrl.trim() });
+    msg += r.redirectUrl ? `\nNova URL: ${r.redirectUrl}` : '\nA URL não muda.';
+  }
+  out.append(h('div', { class: 'result ok', style: 'white-space: pre-wrap' }, msg));
+}
+
+function renderEditor() {
+  const main = document.getElementById('editor');
+  main.textContent = '';
+  if (!draft) {
+    main.append(h('div', { class: 'empty' }, h('p', {}, 'Selecione uma regra ou crie uma nova.'), h('button', { class: 'primary', onclick: openModal }, '+ Nova regra')));
+    return;
+  }
+  const t = TYPES[draft.type] || { label: draft.type };
+  main.append(
+    h('div', { class: 'title-row' },
+      text(draft, 'name'),
+      h('label', { class: 'check', title: 'Ligar/desligar' }, h('input', { type: 'checkbox', class: 'switch', checked: draft.enabled !== false, onchange: (e) => { draft.enabled = e.target.checked; touch(); } }))),
+    h('div', { class: 'type-tag' }, `${t.icon || ''} ${t.label}`),
+    sourceSection(draft),
+    typeSection(draft),
+    testerSection(),
+    h('div', { class: 'actions' },
+      h('span', { class: 'dirty' }, dirty ? 'Alterações não salvas' : ''),
+      h('button', { class: 'danger', onclick: removeRule }, 'Excluir'),
+      h('button', { onclick: duplicateRule }, 'Duplicar'),
+      h('button', { class: 'primary', onclick: saveDraft }, 'Salvar')));
+  refreshTester();
+}
+
+function validate(rule) {
+  if (!rule.source.value) return 'Preencha o valor da condição.';
+  if (rule.source.operator === 'regex') {
+    try {
+      const m = /^\/(.*)\/([a-z]*)$/s.exec(rule.source.value);
+      new RegExp(m ? m[1] : rule.source.value, m ? m[2].replace(/g/g, '') : '');
+    } catch (e) {
+      return 'Regex inválida na condição: ' + e.message;
+    }
+  }
+  if (rule.type === 'redirect' && !rule.destination) return 'Preencha a URL de destino.';
+  if (rule.type === 'replace' && rule.fromIsRegex) {
+    try { new RegExp(rule.from); } catch (e) { return 'Regex inválida: ' + e.message; }
+  }
+  if (rule.mod && rule.mod.mode === 'jsonMerge') {
+    try { JSON.parse(rule.mod.value || '{}'); } catch (e) { return 'JSON inválido: ' + e.message; }
+  }
+  if (rule.mod && rule.mod.mode === 'findReplace' && rule.mod.findIsRegex) {
+    try { new RegExp(rule.mod.find); } catch (e) { return 'Regex inválida: ' + e.message; }
+  }
+  if (rule.type === 'userAgent' && !rule.userAgent) return 'Preencha o user-agent.';
+  return null;
+}
+
+async function saveDraft() {
+  const err = validate(draft);
+  if (err) { alert(err); return; }
+  const i = rules.findIndex((r) => r.id === draft.id);
+  const copy = JSON.parse(JSON.stringify(draft));
+  if (i >= 0) rules[i] = copy; else rules.push(copy);
+  await saveRules();
+  dirty = false;
+  renderList();
+  renderEditor();
+}
+
+async function removeRule() {
+  if (!confirm(`Excluir "${draft.name}"?`)) return;
+  rules = rules.filter((r) => r.id !== draft.id);
+  await saveRules();
+  dirty = false;
+  selectedId = null;
+  draft = null;
+  renderList();
+  renderEditor();
+}
+
+function duplicateRule() {
+  const copy = JSON.parse(JSON.stringify(draft));
+  copy.id = newRule(draft.type).id;
+  copy.name = draft.name + ' (cópia)';
+  rules.push(copy);
+  saveRules().then(() => { dirty = false; select_(copy.id); });
+}
+
+// ---------- modal "Nova regra" ----------
+function openModal() {
+  if (dirty && !confirm('Descartar as alterações não salvas?')) return;
+  document.getElementById('modal').hidden = false;
+}
+function closeModal() {
+  document.getElementById('modal').hidden = true;
+}
+
+function renderTypeList() {
+  const box = document.getElementById('typeList');
+  const groups = {};
+  for (const [key, t] of Object.entries(TYPES)) (groups[t.group] = groups[t.group] || []).push([key, t]);
+  for (const [group, items] of Object.entries(groups)) {
+    box.append(h('div', { class: 'group-title' }, group));
+    for (const [key, t] of items) {
+      box.append(h('button', {
+        class: 'type-opt',
+        onclick: () => {
+          closeModal();
+          const r = newRule(key);
+          draft = r;
+          selectedId = r.id;
+          dirty = true;
+          renderList();
+          renderEditor();
+        },
+      }, h('span', { class: 'ic' }, t.icon), h('span', {}, h('b', {}, t.label), h('span', { class: 'muted' }, t.desc))));
+    }
+  }
+}
+
+// ---------- importar / exportar ----------
+function exportRules() {
+  const blob = new Blob([JSON.stringify({ version: 1, rules }, null, 2)], { type: 'application/json' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: 'regras-requisicao.json' });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function importRules(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    const list = Array.isArray(data) ? data : data.rules;
+    if (!Array.isArray(list)) throw new Error('o arquivo não tem uma lista de regras');
+    const known = new Set(rules.map((r) => r.id));
+    let added = 0;
+    for (const r of list) {
+      if (!r || !TYPES[r.type] || !r.source) continue;
+      const base = newRule(r.type);
+      const rule = Object.assign(base, r);
+      if (known.has(rule.id)) rule.id = base.id;
+      rules.push(rule);
+      added++;
+    }
+    await saveRules();
+    renderList();
+    alert(`${added} regra(s) importada(s).`);
+  } catch (e) {
+    alert('Não foi possível importar: ' + e.message);
+  }
+}
+
+// ---------- início ----------
+document.getElementById('new').addEventListener('click', openModal);
+document.getElementById('closeModal').addEventListener('click', closeModal);
+document.getElementById('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeModal();
+  if ((e.ctrlKey || e.metaKey) && e.key === 's' && draft) { e.preventDefault(); saveDraft(); }
+});
+document.getElementById('enabled').addEventListener('change', (e) => browser.storage.local.set({ enabled: e.target.checked }));
+document.getElementById('export').addEventListener('click', exportRules);
+document.getElementById('import').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change', (e) => { if (e.target.files[0]) importRules(e.target.files[0]); e.target.value = ''; });
+window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+
+browser.storage.onChanged.addListener(async (changes, area) => {
+  if (area !== 'local') return;
+  if (changes.enabled) document.getElementById('enabled').checked = changes.enabled.newValue;
+  if (changes.rules) {
+    rules = changes.rules.newValue || [];
+    renderList();
+  }
+});
+
+(async () => {
+  renderTypeList();
+  await loadRules();
+  renderList();
+  renderEditor();
+  if (location.hash === '#novo') openModal();
+})();
