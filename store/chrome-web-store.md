@@ -116,7 +116,7 @@ A extensão não baixa nem executa código próprio de servidores. Todo o códig
 | Não vendo nem transfiro dados a terceiros fora dos casos permitidos | Marque |
 | Não uso nem transfiro dados para fins não relacionados à finalidade única | Marque |
 | Não uso nem transfiro dados para avaliar crédito ou conceder empréstimos | Marque |
-| URL da política de privacidade | Hospede o `store/politica-de-privacidade.md` num endereço público e cole a URL. Mesmo sem coleta de dados, extensões com acesso a todos os sites costumam ser cobradas por uma |
+| URL da política de privacidade | `https://github.com/renoviana/regras-requisicao/blob/main/PRIVACY.md` (o repositório precisa estar público). Mesmo sem coleta de dados, extensões com acesso a todos os sites costumam ser cobradas por uma |
 
 ## 4. Distribuição
 

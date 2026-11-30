@@ -136,3 +136,7 @@ cada requisição em JavaScript, então as regras são traduzidas:
 
 `tests/chrome-compile.test.js` confere a tradução. `tests/ui/chrome.e2e.js` carrega `dist/chrome` no Chromium, liga
 "Permitir scripts do usuário" pela tela de extensões e confere cada tipo de regra contra um servidor local.
+
+## Privacidade
+
+A extensão não coleta nem envia dados: veja [PRIVACY.md](PRIVACY.md).

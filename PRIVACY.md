@@ -28,4 +28,4 @@ Nenhum dado é compartilhado com terceiros.
 
 ## Contato
 
-Dúvidas sobre esta política: [seu e-mail de contato].
+Dúvidas sobre esta política: renotviana@gmail.com.
