@@ -25,7 +25,7 @@ function h(tag, attrs, ...kids) {
     else if (['value', 'checked', 'textContent', 'hidden'].includes(k)) el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
   return el;
 }
 
@@ -284,7 +284,7 @@ function renderEditor() {
     return;
   }
   const t = TYPES[draft.type] || { label: draft.type };
-  main.append(
+  main.append(...[
     h('div', { class: 'title-row' },
       text(draft, 'name'),
       h('label', { class: 'check', title: 'Ligar/desligar' }, h('input', { type: 'checkbox', class: 'switch', checked: draft.enabled !== false, onchange: (e) => { draft.enabled = e.target.checked; touch(); } }))),
@@ -296,7 +296,8 @@ function renderEditor() {
       h('span', { class: 'dirty' }, dirty ? 'Alterações não salvas' : ''),
       h('button', { class: 'danger', onclick: removeRule }, 'Excluir'),
       h('button', { onclick: duplicateRule }, 'Duplicar'),
-      h('button', { class: 'primary', onclick: saveDraft }, 'Salvar')));
+      h('button', { class: 'primary', onclick: saveDraft }, 'Salvar')),
+  ].flat(Infinity));
   refreshTester();
 }
 

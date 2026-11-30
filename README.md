@@ -49,7 +49,8 @@ npm run lint
 ```
 
 Os testes cobrem o motor (`src/common/core.js`, `src/common/engine.js`) e o hook de página (`src/page/hook.js`, num
-`vm` com `fetch`/XHR falsos). As APIs do navegador (webRequest, filterResponseData, content scripts) não têm teste
+`vm` com `fetch`/XHR falsos). O `tests/ui/options.ui.js` abre a página de opções no Chromium (Playwright) com um
+`browser.*` falso e cria e salva uma regra de cada tipo. As APIs do navegador (webRequest, filterResponseData, content scripts) não têm teste
 automático: confira no Firefox.
 
 ## Estrutura
