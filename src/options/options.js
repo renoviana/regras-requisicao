@@ -14,6 +14,9 @@ let rules = [];
 let selectedId = null;
 let draft = null; // cópia em edição da regra selecionada
 let dirty = false;
+// Só na versão do Chrome: avisos por regra (compile.js) e o estado vindo do background.
+const PLATFORM = globalThis.FRRPlatform || null;
+let platformStatus = {};
 
 // ---------- utilidades de DOM ----------
 function h(tag, attrs, ...kids) {
@@ -346,6 +349,7 @@ function renderEditor() {
     h('div', { class: 'type-tag' }, `${t.icon || ''} ${t.label}`),
     sourceSection(draft),
     typeSection(draft),
+    platformSection(draft),
     testerSection(),
     h('div', { class: 'actions' },
       h('span', { class: 'dirty' }, dirty ? 'Alterações não salvas' : ''),
@@ -503,13 +507,28 @@ window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); 
 browser.storage.onChanged.addListener(async (changes, area) => {
   if (area !== 'local') return;
   if (changes.enabled) document.getElementById('enabled').checked = changes.enabled.newValue;
+  if (changes.chromeStatus) {
+    platformStatus = changes.chromeStatus.newValue || {};
+    if (draft && !dirty) renderEditor();
+  }
   if (changes.rules) {
     rules = (changes.rules.newValue || []).map(C.normalizeRule);
     renderList();
   }
 });
 
+function platformSection(rule) {
+  if (!PLATFORM) return null;
+  const notes = PLATFORM.notes(rule, platformStatus);
+  if (!notes.length) return null;
+  return h('section', { class: 'platform' }, h('h3', {}, 'No Chrome'), notes.map((n) => h('div', { class: 'note' }, n)));
+}
+
 (async () => {
+  if (PLATFORM) {
+    platformStatus = (await browser.storage.local.get({ chromeStatus: {} })).chromeStatus;
+    browser.runtime.sendMessage({ type: 'frr-resync' }).catch(() => {});
+  }
   renderTypeList();
   await loadRules();
   renderList();

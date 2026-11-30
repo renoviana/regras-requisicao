@@ -2,12 +2,13 @@
   "name": "regras-requisicao",
   "version": "0.1.0",
   "private": true,
-  "description": "Extensão do Firefox para regras de requisição HTTP",
+  "description": "Extens\u00e3o do Firefox para regras de requisi\u00e7\u00e3o HTTP",
   "scripts": {
-    "test": "node --test tests/*.test.js && node tests/ui/options.ui.js",
-    "lint": "web-ext lint --ignore-files tests package.json package-lock.json README.md node_modules",
-    "start": "web-ext run --ignore-files tests package.json package-lock.json README.md node_modules",
-    "build": "web-ext build --overwrite-dest --ignore-files tests package.json package-lock.json README.md node_modules"
+    "test": "node --test tests/*.test.js && node tests/ui/options.ui.js && node scripts/build-chrome.js && node tests/ui/chrome.e2e.js",
+    "lint": "web-ext lint --ignore-files tests package.json package-lock.json README.md node_modules src/chrome scripts dist icons/*.png",
+    "start": "web-ext run --ignore-files tests package.json package-lock.json README.md node_modules src/chrome scripts dist icons/*.png",
+    "build": "web-ext build --overwrite-dest --ignore-files tests package.json package-lock.json README.md node_modules src/chrome scripts dist icons/*.png",
+    "build:chrome": "node scripts/build-chrome.js"
   },
   "devDependencies": {
     "web-ext": "^8.10.0"

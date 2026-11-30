@@ -100,3 +100,39 @@ início de cada listener.
 - **Inserir scripts:** o CSP do header é removido, mas o CSP de `<meta http-equiv>` continua valendo.
 - **Map Local** (arquivo local) não existe: use *Modificar resposta* com o conteúdo do arquivo.
 - Redirecionamentos encadeados param em 10 por requisição, para uma regra que reescreve a própria saída não laçar.
+
+## Versão do Chrome
+
+```bash
+npm run build:chrome
+```
+
+Gera `dist/chrome` (pasta para carregar) e `dist/regras-requisicao-chrome.zip`. No Chrome: `chrome://extensions` →
+ligue o **Modo do desenvolvedor** → **Carregar sem compactação** → escolha `dist/chrome`. Para **Inserir scripts**,
+abra **Detalhes** da extensão e ligue **Permitir scripts do usuário**.
+
+O código é o mesmo; o que muda fica em `src/chrome/`. O Chrome só aceita Manifest V3, que não deixa a extensão decidir
+cada requisição em JavaScript, então as regras são traduzidas:
+
+| Tipo | No Chrome |
+|---|---|
+| Cancelar, redirecionar, parâmetro de query, headers, user-agent (header) | Regras de sessão do `declarativeNetRequest` (`src/chrome/compile.js`) |
+| Substituir texto | `declarativeNetRequest`, mas vale em toda URL que contém o texto (as condições de requisição não restringem) e troca só a 1ª ocorrência |
+| Modificar resposta, corpo da requisição, atraso | Hook de `fetch`/XHR na página (`src/chrome/hook.js`): só o que a página pede por JavaScript |
+| Inserir scripts, `navigator.userAgent` | API `userScripts` (precisa do interruptor acima); o CSP sai pelo `declarativeNetRequest` |
+| Aviso de bloqueio | `webRequest.onErrorOccurred` (`ERR_BLOCKED_BY_CLIENT`), confirmado contra as nossas regras |
+
+- **Condição e exceção de página:** o background acompanha a URL de cada aba e recompila as regras com `tabIds` /
+  `excludedTabIds`. Requisições fora de abas (service workers) não veem a página, e as primeiras requisições logo depois
+  de trocar de página podem escapar.
+- **Exceção de requisição:** vira uma regra `allow` logo acima da regra. Como o Chrome aplica uma ação por requisição,
+  ela também libera as regras abaixo desta na lista.
+- **Uma ação por requisição:** regras de URL não se encadeiam; vale a mais alta da lista (a ordem da lista é a
+  prioridade).
+- **E com duas condições de requisição** não existe no `declarativeNetRequest`: a regra fica sem efeito.
+- **Regex:** o Chrome usa RE2 (sem lookahead, lookbehind e `\1`).
+- Uma regra que o Chrome recusa não derruba as outras: o erro aparece na página de opções, na seção **No Chrome**, junto
+  com os avisos acima que valem para a regra.
+
+`tests/chrome-compile.test.js` confere a tradução. `tests/ui/chrome.e2e.js` carrega `dist/chrome` no Chromium, liga
+"Permitir scripts do usuário" pela tela de extensões e confere cada tipo de regra contra um servidor local.

@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Regras de Requisição",
+  "version": "0.2.0",
+  "description": "Redireciona, reescreve, bloqueia, atrasa e modifica requisições e respostas HTTP, headers, user-agent e injeta scripts.",
+  "minimum_chrome_version": "120",
+  "permissions": [
+    "declarativeNetRequest",
+    "declarativeNetRequestWithHostAccess",
+    "storage",
+    "webRequest",
+    "webNavigation",
+    "userScripts"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "src/chrome/background.js" },
+  "action": {
+    "default_title": "Regras de Requisição",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png" }
+  },
+  "options_ui": { "page": "src/options/options.html", "open_in_tab": true },
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/common/core.js", "src/chrome/bridge.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/chrome/hook.bundle.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/chrome/shim.js", "src/content/toast.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
