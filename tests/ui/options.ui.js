@@ -34,7 +34,9 @@ const SHIM = `
     await page.click('#new');
     await page.click(`.type-opt:has-text("${label}")`);
     const txt = await page.textContent('#editor');
-    const ok = !txt.includes('[object') && (await page.$('#editor section input, #editor section select'));
+    // Texto solto direto no editor é um nó que deveria ser elemento (ex.: "null", "[object …]").
+    const soltos = await page.$$eval('#editor', ([e]) => [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent));
+    const ok = !txt.includes('[object') && !soltos.length && (await page.$('#editor section input, #editor section select'));
     if (!ok) { falhas++; console.log('FALHOU:', label); }
     // preenche a condição, salva e confere que entrou na lista
     await page.fill('#editor section:first-of-type input[type=text]', 'exemplo.com');

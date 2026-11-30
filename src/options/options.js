@@ -356,7 +356,7 @@ function renderEditor() {
       h('button', { class: 'danger', onclick: removeRule }, 'Excluir'),
       h('button', { onclick: duplicateRule }, 'Duplicar'),
       h('button', { class: 'primary', onclick: saveDraft }, 'Salvar')),
-  ].flat(Infinity));
+  ].flat(Infinity).filter((x) => x != null && x !== false));
   refreshTester();
 }
 
