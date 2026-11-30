@@ -2,61 +2,64 @@
 (function (root) {
   'use strict';
 
-  const source = (extra) => Object.assign(
-    { key: 'url', operator: 'contains', value: '', resourceTypes: [], methods: [] },
-    extra,
-  );
+  // Condições, exceções (whitelist) e filtros; `cond` sobrescreve a primeira condição.
+  const source = (filters, cond) => ({
+    conditions: [Object.assign({ scope: 'request', key: 'url', operator: 'contains', value: '' }, cond)],
+    match: 'any',
+    exclusions: [],
+    filters: Object.assign({ resourceTypes: [], methods: [] }, filters),
+  });
 
   const TYPES = {
     redirect: {
       group: 'Reescrita de URL', icon: '⤮', label: 'Redirecionar requisição',
       desc: 'Redireciona URLs que casam com o padrão para outra URL',
-      make: () => ({ source: source(), destination: '' }),
+      make: () => Object.assign(source(), { destination: '' }),
     },
     replace: {
       group: 'Reescrita de URL', icon: '⇄', label: 'Substituir texto',
       desc: 'Troca partes da URL, como host ou valor de query',
-      make: () => ({ source: source(), from: '', to: '', fromIsRegex: false }),
+      make: () => Object.assign(source(), { from: '', to: '', fromIsRegex: false }),
     },
     queryParam: {
       group: 'Reescrita de URL', icon: '?', label: 'Parâmetro de query',
       desc: 'Adiciona ou remove parâmetros de query',
-      make: () => ({ source: source(), actions: [{ action: 'add', name: '', value: '' }] }),
+      make: () => Object.assign(source(), { actions: [{ action: 'add', name: '', value: '' }] }),
     },
     requestBody: {
       group: 'Mock de API', icon: '▤', label: 'Modificar corpo da requisição',
       desc: 'Sobrescreve o corpo de POST/PUT enviados por fetch/XHR',
-      make: () => ({ source: source({ methods: ['POST', 'PUT', 'PATCH'] }), mod: { mode: 'replace', value: '' } }),
+      make: () => Object.assign(source({ methods: ['POST', 'PUT', 'PATCH'] }), { mod: { mode: 'replace', value: '' } }),
     },
     response: {
       group: 'Mock de API', icon: '✎', label: 'Modificar resposta',
       desc: 'Altera o corpo da resposta de qualquer requisição',
-      make: () => ({ source: source({ resourceTypes: ['xmlhttprequest'] }), mod: { mode: 'replace', value: '', contentType: '' } }),
+      make: () => Object.assign(source({ resourceTypes: ['xmlhttprequest'] }), { mod: { mode: 'replace', value: '', contentType: '' } }),
     },
     headers: {
       group: 'Headers', icon: '☰', label: 'Modificar headers',
       desc: 'Altera headers da requisição e da resposta',
-      make: () => ({ source: source(), request: [], response: [] }),
+      make: () => Object.assign(source(), { request: [], response: [] }),
     },
     userAgent: {
       group: 'Headers', icon: '▯', label: 'User-Agent',
       desc: 'Emula outros dispositivos trocando o user-agent',
-      make: () => ({ source: source({ operator: 'wildcard', value: '*' }), preset: '', userAgent: '' }),
+      make: () => Object.assign(source({}, { operator: 'wildcard', value: '*' }), { preset: '', userAgent: '' }),
     },
     insertScript: {
       group: 'Outros', icon: '↵', label: 'Inserir scripts',
       desc: 'Injeta JS ou CSS em qualquer site',
-      make: () => ({ source: source(), relaxCsp: true, scripts: [{ kind: 'js', source: 'code', runAt: 'end', value: '' }] }),
+      make: () => Object.assign(source(), { relaxCsp: true, scripts: [{ kind: 'js', source: 'code', runAt: 'end', value: '' }] }),
     },
     cancel: {
       group: 'Outros', icon: '⊘', label: 'Cancelar requisição',
       desc: 'Bloqueia URLs por palavra-chave ou pela URL inteira',
-      make: () => ({ source: source() }),
+      make: () => Object.assign(source(), { notify: true }),
     },
     delay: {
       group: 'Outros', icon: '◷', label: 'Atrasar requisições',
       desc: 'Adiciona atraso às requisições de URLs específicas',
-      make: () => ({ source: source(), delayMs: 2000 }),
+      make: () => Object.assign(source(), { delayMs: 2000 }),
     },
   };
 

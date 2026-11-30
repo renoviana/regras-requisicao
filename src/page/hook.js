@@ -30,6 +30,14 @@
     return cfg ? cfg.rules : [];
   }
 
+  function topUrl() {
+    try {
+      return window.top.location.href;
+    } catch (e) {
+      return location.href;
+    }
+  }
+
   function absolute(url) {
     try {
       return new URL(url, location.href).href;
@@ -41,7 +49,8 @@
   function findRule(url, method) {
     const list = rules();
     if (!list.length) return null;
-    return list.find((r) => C.matchSource(r.source, url, { type: 'xmlhttprequest', method })) || null;
+    const ctx = { url, pageUrl: topUrl(), type: 'xmlhttprequest', method };
+    return list.find((r) => C.matchRule(r, ctx)) || null;
   }
 
   function hasBody(method) {

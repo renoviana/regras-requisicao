@@ -39,12 +39,63 @@ const SHIM = `
     // preenche a condição, salva e confere que entrou na lista
     await page.fill('#editor section:first-of-type input[type=text]', 'exemplo.com');
     const extra = { 'Redirecionar requisição': 'https://destino/', 'User-Agent': 'UA' }[label];
-    if (extra) await page.locator('#editor section').nth(1).locator('input[type=text]').last().fill(extra);
+    if (extra) await page.locator('#editor section').nth(2).locator('input[type=text]').last().fill(extra);
     await page.click('button.primary:has-text("Salvar")');
   }
   const salvas = await page.evaluate(() => window.__store.rules.length);
   await page.fill('#testerUrl', 'https://exemplo.com/x');
   const teste = await page.textContent('#testerOut');
+
+  // Caso do "ads" com exceção para o site xpto, mais uma segunda condição (OU).
+  await page.click('#new');
+  await page.click('.type-opt:has-text("Cancelar requisição")');
+  const cond = page.locator('#editor section').nth(0);
+  await cond.locator('input[type=text]').first().fill('ads');
+  await cond.locator('button:has-text("+ Condição")').click();
+  await cond.locator('input[type=text]').nth(1).fill('tracker');
+  const temOuE = await cond.locator('select').first().inputValue();
+  const exc = page.locator('#editor section').nth(1);
+  await exc.locator('button:has-text("+ Exceção")').click();
+  const escopoPadrao = await exc.locator('select').first().inputValue();
+  await exc.locator('input[type=text]').fill('xpto');
+  await page.fill('#testerUrl', 'https://cdn.com/ads/banner.js');
+  await page.fill('#testerPage', 'https://xpto.com.br/home');
+  const noXpto = await page.textContent('#testerOut');
+  await page.fill('#testerPage', 'https://outro.com/');
+  const fora = await page.textContent('#testerOut');
+  await page.fill('#testerUrl', 'https://cdn.com/tracker.js');
+  const segunda = await page.textContent('#testerOut');
+  await page.click('button.primary:has-text("Salvar")');
+  const ultima = await page.evaluate(() => window.__store.rules[window.__store.rules.length - 1]);
+  const casoOk = temOuE === 'any' && escopoPadrao === 'page' && noXpto.startsWith('Não vale aqui')
+    && fora.startsWith('Casa') && segunda.startsWith('Casa') && ultima.conditions.length === 2
+    && ultima.exclusions[0].scope === 'page' && ultima.exclusions[0].value === 'xpto' && ultima.notify === true;
+  console.log(`caso xpto: ${casoOk ? 'ok' : 'FALHOU'} | ${noXpto} | ${fora} | ${segunda}`);
+  if (!casoOk) falhas++;
+
+  // Aviso de bloqueio (toast.js) numa página comum.
+  const site = await browser.newPage();
+  await site.setContent('<html><body><h1>site</h1></body></html>');
+  await site.evaluate(`
+    window.__listeners = [];
+    window.browser = { runtime: {
+      onMessage: { addListener: (f) => window.__listeners.push(f) },
+      sendMessage: async () => ({ items: [{ url: 'https://cdn.com/ads/a.js', rule: 'Bloquear ads' }] }),
+    } };
+  `);
+  await site.addScriptTag({ path: path.join(__dirname, '../../src/content/toast.js') });
+  await site.waitForTimeout(100);
+  await site.evaluate(() => window.__listeners[0]({ type: 'frr-blocked', items: [{ url: 'https://ads.x.com/p?id=1', rule: 'Bloquear ads' }] }));
+  await site.waitForTimeout(300);
+  const toastVisivel = await site.evaluate(() => {
+    const host = [...document.documentElement.querySelectorAll('div')].find((d) => d.style.position === 'fixed');
+    return !!host && getComputedStyle(host).position === 'fixed';
+  });
+  if (process.env.SHOT) await site.screenshot({ path: process.env.SHOT });
+  await site.waitForTimeout(5500);
+  const toastSumiu = await site.evaluate(() => ![...document.querySelectorAll('div')].some((d) => d.style.position === 'fixed'));
+  console.log(`toast: visível=${toastVisivel} sumiu=${toastSumiu}`);
+  if (!toastVisivel || !toastSumiu) falhas++;
   await browser.close();
 
   console.log(`tipos: ${types.length}, salvas: ${salvas}, testador: ${JSON.stringify(teste)}, erros JS: ${errors.length}`);

@@ -52,7 +52,9 @@ test('query param sem mudança não redireciona (evita laço)', () => {
 
 test('cancel vence tudo; regra desligada é ignorada', () => {
   const rules = [rule('redirect', src('contains', 'ads'), { destination: 'https://a/' }), rule('cancel', src('contains', 'ads'))];
-  assert.deepEqual(E.evaluateRequest(rules, { url: 'https://ads.com/' }), { cancel: true });
+  const blocked = E.evaluateRequest(rules, { url: 'https://ads.com/' });
+  assert.equal(blocked.cancel, true);
+  assert.equal(blocked.blockedBy, rules[1]);
   rules[1].enabled = false;
   assert.equal(E.evaluateRequest(rules, { url: 'https://ads.com/' }).redirectUrl, 'https://a/');
 });
@@ -114,4 +116,58 @@ test('transformBody', () => {
   );
   assert.equal(C.transformBody('', { mode: 'jsonMerge', value: '{"a":1}' }), '{"a":1}');
   assert.throws(() => C.transformBody('não é json', { mode: 'jsonMerge', value: '{}' }));
+});
+
+// ---------- várias condições, exceções e URL da página ----------
+const cond = (value, extra) => Object.assign({ scope: 'request', key: 'url', operator: 'contains', value }, extra);
+const multi = (type, conditions, extra) => Object.assign({ id: type, type, enabled: true, conditions, match: 'any', exclusions: [], filters: {} }, extra);
+
+test('cancelar "ads" em todo lugar, menos quando a página é o xpto', () => {
+  const r = multi('cancel', [cond('ads')], { exclusions: [cond('xpto', { scope: 'page', key: 'host' })] });
+  const noXpto = { url: 'https://cdn.com/ads/banner.js', type: 'script', documentUrl: 'https://xpto.com.br/home' };
+  const fora = { url: 'https://cdn.com/ads/banner.js', type: 'script', documentUrl: 'https://outro.com/' };
+  assert.equal(E.evaluateRequest([r], noXpto).cancel, false);
+  assert.equal(E.evaluateRequest([r], fora).cancel, true);
+  assert.equal(E.evaluateRequest([r], fora).blockedBy, r);
+  // a página do xpto também conta quando vem de um iframe dentro dela
+  const iframe = { url: 'https://cdn.com/ads/x.js', type: 'script', documentUrl: 'https://frame.com/', frameAncestors: [{ url: 'https://xpto.com.br/' }] };
+  assert.equal(E.evaluateRequest([r], iframe).cancel, false);
+});
+
+test('exceção pela URL da requisição', () => {
+  const r = multi('cancel', [cond('ads')], { exclusions: [cond('/ads/permitido', { key: 'path' })] });
+  assert.equal(E.evaluateRequest([r], { url: 'https://a.com/ads/permitido' }).cancel, false);
+  assert.equal(E.evaluateRequest([r], { url: 'https://a.com/ads/outro' }).cancel, true);
+});
+
+test('várias condições: OU e E', () => {
+  const ou = multi('cancel', [cond('ads'), cond('tracker'), cond('')]);
+  assert.equal(E.evaluateRequest([ou], { url: 'https://x.com/tracker.js' }).cancel, true);
+  assert.equal(E.evaluateRequest([ou], { url: 'https://x.com/app.js' }).cancel, false);
+  const e = multi('cancel', [cond('ads'), cond('x.com', { scope: 'page', key: 'host', operator: 'equals' })], { match: 'all' });
+  assert.equal(E.evaluateRequest([e], { url: 'https://cdn/ads', documentUrl: 'https://x.com/' }).cancel, true);
+  assert.equal(E.evaluateRequest([e], { url: 'https://cdn/ads', documentUrl: 'https://y.com/' }).cancel, false);
+  assert.equal(C.matchRule(multi('cancel', [cond('')]), { url: 'https://x' }), null, 'sem condição preenchida não casa');
+});
+
+test('grupos vêm da condição que casou', () => {
+  const r = multi('redirect', [cond('nada'), cond('^https://a\\.com/(.*)$', { operator: 'regex' })], { destination: 'https://b.com/$1' });
+  assert.equal(E.evaluateRequest([r], { url: 'https://a.com/x/y' }).redirectUrl, 'https://b.com/x/y');
+});
+
+test('normalizeRule migra o formato antigo', () => {
+  const old = { type: 'cancel', source: { key: 'host', operator: 'equals', value: 'a.com', resourceTypes: ['script'], methods: ['GET'] } };
+  const n = C.normalizeRule(old);
+  assert.deepEqual(n.conditions, [{ scope: 'request', key: 'host', operator: 'equals', value: 'a.com' }]);
+  assert.deepEqual(n.filters, { resourceTypes: ['script'], methods: ['GET'] });
+  assert.equal(n.match, 'any');
+  assert.deepEqual(n.exclusions, []);
+  assert.equal(n.source, undefined);
+  assert.deepEqual(C.normalizeRule(n), n, 'idempotente');
+});
+
+test('pageUrlOf', () => {
+  assert.equal(E.pageUrlOf({ type: 'main_frame', url: 'https://a/' }), 'https://a/');
+  assert.equal(E.pageUrlOf({ type: 'script', url: 'https://c/', documentUrl: 'https://d/', frameAncestors: [{ url: 'https://p/' }, { url: 'https://top/' }] }), 'https://top/');
+  assert.equal(E.pageUrlOf({ type: 'script', url: 'https://c/', documentUrl: 'https://d/' }), 'https://d/');
 });

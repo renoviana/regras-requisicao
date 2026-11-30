@@ -132,7 +132,81 @@
     }
   }
 
-  const api = { matchSource, applyGroups, transformBody, deepMerge };
+  // ---------- regra com várias condições e exceções ----------
+  //
+  // Formato atual da regra:
+  //   conditions: [{scope: 'request'|'page', key, operator, value}]  (casa se qualquer uma / todas casarem)
+  //   match:      'any' | 'all'
+  //   exclusions: [{scope, key, operator, value}]                     (whitelist: se qualquer uma casar, a regra não vale)
+  //   filters:    {resourceTypes: [], methods: []}
+  // scope 'request' compara com a URL pedida; 'page' com a URL da página aberta na aba.
+
+  /** Converte a regra do formato antigo (um único `source`) para o atual. Idempotente. */
+  function normalizeRule(rule) {
+    if (!rule) return rule;
+    const out = Object.assign({}, rule);
+    if (!Array.isArray(out.conditions)) {
+      const s = out.source || {};
+      out.conditions = [{ scope: 'request', key: s.key || 'url', operator: s.operator || 'contains', value: s.value || '' }];
+      if (!out.filters) out.filters = { resourceTypes: s.resourceTypes || [], methods: s.methods || [] };
+    }
+    delete out.source;
+    out.match = out.match === 'all' ? 'all' : 'any';
+    out.exclusions = Array.isArray(out.exclusions) ? out.exclusions : [];
+    out.filters = Object.assign({ resourceTypes: [], methods: [] }, out.filters);
+    return out;
+  }
+
+  function passFilters(filters, ctx) {
+    if (!filters) return true;
+    const types = filters.resourceTypes || [];
+    if (ctx.type && types.length && !types.includes(ctx.type)) return false;
+    const methods = (filters.methods || []).map((m) => String(m).toUpperCase());
+    if (ctx.method && methods.length && !methods.includes(String(ctx.method).toUpperCase())) return false;
+    return true;
+  }
+
+  function matchCondition(c, ctx) {
+    if (!c || !c.value) return null;
+    const url = c.scope === 'page' ? (ctx.pageUrl || ctx.url) : ctx.url;
+    return matchSource({ key: c.key, operator: c.operator, value: c.value }, url);
+  }
+
+  /** Exceção (whitelist) que casa com o contexto, ou null. */
+  function matchExclusion(rule, ctx) {
+    return (rule.exclusions || []).find((ex) => matchCondition(ex, ctx)) || null;
+  }
+
+  /**
+   * Confere a regra inteira. ctx = {url, pageUrl, type, method}.
+   * Devolve {groups} da primeira condição que casou (para $1, $2…) ou null.
+   */
+  function matchRule(rule, ctx) {
+    if (!rule) return null;
+    if (!Array.isArray(rule.conditions)) rule = normalizeRule(rule);
+    if (!passFilters(rule.filters, ctx)) return null;
+    const conds = rule.conditions.filter((c) => c && c.value);
+    if (!conds.length) return null;
+    if (matchExclusion(rule, ctx)) return null;
+    if (rule.match === 'all') {
+      let first = null;
+      for (const c of conds) {
+        const m = matchCondition(c, ctx);
+        if (!m) return null;
+        first = first || m;
+      }
+      return first;
+    }
+    for (const c of conds) {
+      const m = matchCondition(c, ctx);
+      if (m) return m;
+    }
+    return null;
+  }
+
+  const api = {
+    matchSource, applyGroups, transformBody, deepMerge, normalizeRule, matchRule, matchCondition, matchExclusion,
+  };
   root.FRRCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

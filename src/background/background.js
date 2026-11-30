@@ -22,6 +22,54 @@ let hookRegistered = false;
 let syncChain = Promise.resolve();
 const redirectCounts = new Map();
 
+// ---------- aviso de bloqueio na página ----------
+// O toast (src/content/toast.js) roda no frame principal de toda página. Bloqueios do mesmo
+// tab são agrupados por NOTIFY_DEBOUNCE_MS. Enquanto a aba navega (do main_frame até o toast
+// avisar que está pronto), ou se o envio falhar, os bloqueios esperam em `pendingBlocks`.
+const NOTIFY_DEBOUNCE_MS = 200;
+const NAVIGATION_TIMEOUT_MS = 10000;
+const pendingBlocks = new Map(); // tabId -> [{url, rule}]
+const navigating = new Map(); // tabId -> requestId do main_frame em andamento
+const notifyTimers = new Map(); // tabId -> timeout
+
+function queueBlock(tabId, url, rule) {
+  if (tabId < 0) return;
+  const list = pendingBlocks.get(tabId) || [];
+  list.push({ url, rule: rule.name });
+  pendingBlocks.set(tabId, list.slice(-50));
+  if (navigating.has(tabId) || notifyTimers.has(tabId)) return;
+  notifyTimers.set(tabId, setTimeout(() => flushBlocks(tabId), NOTIFY_DEBOUNCE_MS));
+}
+
+function flushBlocks(tabId) {
+  notifyTimers.delete(tabId);
+  if (navigating.has(tabId)) return;
+  const items = pendingBlocks.get(tabId);
+  if (!items || !items.length) return;
+  pendingBlocks.delete(tabId);
+  browser.tabs.sendMessage(tabId, { type: 'frr-blocked', items }, { frameId: 0 }).catch(() => {
+    // Página sem o toast ainda (ou que não aceita content script): guarda para o "pronto".
+    const again = (pendingBlocks.get(tabId) || []);
+    pendingBlocks.set(tabId, items.concat(again).slice(-50));
+  });
+}
+
+browser.runtime.onMessage.addListener((msg, sender) => {
+  if (!msg || msg.type !== 'frr-ready' || !sender.tab || sender.frameId !== 0) return undefined;
+  const tabId = sender.tab.id;
+  navigating.delete(tabId);
+  const items = pendingBlocks.get(tabId) || [];
+  pendingBlocks.delete(tabId);
+  return Promise.resolve({ items });
+});
+
+browser.tabs.onRemoved.addListener((tabId) => {
+  pendingBlocks.delete(tabId);
+  navigating.delete(tabId);
+  clearTimeout(notifyTimers.get(tabId));
+  notifyTimers.delete(tabId);
+});
+
 function activeRules() {
   return state.enabled ? state.rules.filter((r) => r.enabled !== false) : [];
 }
@@ -31,7 +79,8 @@ function isWeb(url) {
 }
 
 async function load() {
-  state = await browser.storage.local.get({ enabled: true, rules: [] });
+  const data = await browser.storage.local.get({ enabled: true, rules: [] });
+  state = { enabled: data.enabled, rules: data.rules.map(C.normalizeRule) };
   updateBadge();
   syncChain = syncChain.then(syncPageScripts).catch((e) => console.error('[regras] scripts de página:', e));
   return syncChain;
@@ -124,10 +173,27 @@ function attachResponseFilter(requestId, rule) {
 
 browser.webRequest.onBeforeRequest.addListener(
   (details) => {
+    if (details.type === 'main_frame' && details.tabId >= 0) {
+      // Nova página na aba: os avisos da anterior não valem mais.
+      const tabId = details.tabId;
+      pendingBlocks.delete(tabId);
+      const nav = details.requestId;
+      navigating.set(tabId, nav);
+      // Navegação que vira download (ou página sem content script) nunca manda o "pronto".
+      setTimeout(() => {
+        if (navigating.get(tabId) === nav) {
+          navigating.delete(tabId);
+          flushBlocks(tabId);
+        }
+      }, NAVIGATION_TIMEOUT_MS);
+    }
     const rules = activeRules();
     if (!rules.length || !isWeb(details.url)) return undefined;
     const r = E.evaluateRequest(rules, details);
-    if (r.cancel) return { cancel: true };
+    if (r.cancel) {
+      if (r.blockedBy.notify !== false && details.type !== 'main_frame') queueBlock(details.tabId, details.url, r.blockedBy);
+      return { cancel: true };
+    }
 
     let result;
     if (r.redirectUrl) {

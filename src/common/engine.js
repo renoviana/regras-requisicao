@@ -15,8 +15,19 @@
     return (rules || []).filter((r) => r && r.enabled !== false);
   }
 
-  function filterOf(details) {
-    return { type: details.type, method: details.method };
+  /**
+   * URL da página da aba: o próprio documento no main_frame; senão o topo da cadeia de
+   * frames (frameAncestors, do Firefox) ou o documento que fez a requisição.
+   */
+  function pageUrlOf(details) {
+    if (details.type === 'main_frame') return details.url;
+    const anc = details.frameAncestors;
+    if (anc && anc.length) return anc[anc.length - 1].url;
+    return details.documentUrl || details.originUrl || details.url;
+  }
+
+  function ctxOf(details, url) {
+    return { url: url || details.url, pageUrl: pageUrlOf(details), type: details.type, method: details.method };
   }
 
   function normalize(url) {
@@ -54,7 +65,7 @@
 
   /**
    * Decide o destino da requisição.
-   * Devolve {cancel: true} ou {redirectUrl, delay, response}:
+   * Devolve {cancel: true, blockedBy} ou {redirectUrl, delay, response}:
    * - as regras de URL (redirect, replace, queryParam) rodam em ordem, cada uma sobre a URL
    *   que a anterior deixou;
    * - delay é o maior atraso entre as regras que casam;
@@ -62,15 +73,14 @@
    */
   function evaluateRequest(rules, details) {
     const active = on(rules);
-    const f = filterOf(details);
-    if (active.some((r) => r.type === 'cancel' && C.matchSource(r.source, details.url, f))) {
-      return { cancel: true };
-    }
+    const base = ctxOf(details);
+    const blocker = active.find((r) => r.type === 'cancel' && C.matchRule(r, base));
+    if (blocker) return { cancel: true, blockedBy: blocker };
 
     let url = details.url;
     for (const r of active) {
       if (!URL_TYPES.includes(r.type)) continue;
-      const m = C.matchSource(r.source, url, f);
+      const m = C.matchRule(r, ctxOf(details, url));
       if (!m) continue;
       let next;
       try {
@@ -84,14 +94,14 @@
 
     let delay = 0;
     for (const r of active) {
-      if (r.type === 'delay' && C.matchSource(r.source, details.url, f)) {
+      if (r.type === 'delay' && C.matchRule(r, base)) {
         delay = Math.max(delay, Math.min(MAX_DELAY_MS, Math.max(0, Number(r.delayMs) || 0)));
       }
     }
 
     const response = changed
       ? null
-      : active.find((r) => r.type === 'response' && r.mod && C.matchSource(r.source, details.url, f)) || null;
+      : active.find((r) => r.type === 'response' && r.mod && C.matchRule(r, base)) || null;
 
     return { cancel: false, redirectUrl: changed ? url : null, delay, response };
   }
@@ -112,12 +122,12 @@
   function evaluateRequestHeaders(rules, details) {
     let headers = details.requestHeaders || [];
     let changed = false;
-    const f = filterOf(details);
+    const ctx = ctxOf(details);
     for (const r of on(rules)) {
-      if (r.type === 'headers' && r.request && r.request.length && C.matchSource(r.source, details.url, f)) {
+      if (r.type === 'headers' && r.request && r.request.length && C.matchRule(r, ctx)) {
         headers = modifyHeaders(headers, r.request);
         changed = true;
-      } else if (r.type === 'userAgent' && r.userAgent && C.matchSource(r.source, details.url, f)) {
+      } else if (r.type === 'userAgent' && r.userAgent && C.matchRule(r, ctx)) {
         headers = modifyHeaders(headers, [{ action: 'set', name: 'User-Agent', value: r.userAgent }]);
         changed = true;
       }
@@ -134,16 +144,16 @@
   function evaluateResponseHeaders(rules, details) {
     let headers = details.responseHeaders || [];
     let changed = false;
-    const f = filterOf(details);
+    const ctx = ctxOf(details);
     const isDocument = details.type === 'main_frame' || details.type === 'sub_frame';
     for (const r of on(rules)) {
-      if (r.type === 'headers' && r.response && r.response.length && C.matchSource(r.source, details.url, f)) {
+      if (r.type === 'headers' && r.response && r.response.length && C.matchRule(r, ctx)) {
         headers = modifyHeaders(headers, r.response);
         changed = true;
-      } else if (r.type === 'response' && r.mod && r.mod.contentType && C.matchSource(r.source, details.url, f)) {
+      } else if (r.type === 'response' && r.mod && r.mod.contentType && C.matchRule(r, ctx)) {
         headers = modifyHeaders(headers, [{ action: 'set', name: 'Content-Type', value: r.mod.contentType }]);
         changed = true;
-      } else if (r.type === 'insertScript' && isDocument && r.relaxCsp !== false && C.matchSource(r.source, details.url, {})) {
+      } else if (r.type === 'insertScript' && isDocument && r.relaxCsp !== false && C.matchRule(r, { url: details.url, pageUrl: ctx.pageUrl })) {
         const before = headers.length;
         headers = headers.filter((h) => !CSP_HEADERS.includes(h.name.toLowerCase()));
         changed = changed || headers.length !== before;
@@ -152,7 +162,7 @@
     return changed ? headers : null;
   }
 
-  const api = { evaluateRequest, evaluateRequestHeaders, evaluateResponseHeaders, modifyHeaders, MAX_DELAY_MS };
+  const api = { pageUrlOf, evaluateRequest, evaluateRequestHeaders, evaluateResponseHeaders, modifyHeaders, MAX_DELAY_MS };
   root.FRREngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

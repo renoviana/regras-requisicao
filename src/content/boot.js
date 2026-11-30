@@ -9,6 +9,13 @@
 function frrBoot(cfg) {
   const C = globalThis.FRRCore;
   const pageUrl = location.href;
+  let topUrl = pageUrl;
+  try {
+    topUrl = window.top.location.href;
+  } catch (e) {
+    /* iframe de outra origem: fica a própria URL */
+  }
+  const ctx = { url: pageUrl, pageUrl: topUrl };
   const rules = cfg.rules || [];
 
   // 1. Corpo da requisição: entrega as regras ao hook do mundo da página.
@@ -22,7 +29,7 @@ function frrBoot(cfg) {
   }
 
   // 2. navigator.userAgent (o header é trocado no background).
-  const ua = rules.find((r) => r.type === 'userAgent' && r.userAgent && C.matchSource(r.source, pageUrl, {}));
+  const ua = rules.find((r) => r.type === 'userAgent' && r.userAgent && C.matchRule(r, ctx));
   if (ua) {
     try {
       const nav = window.navigator.wrappedJSObject;
@@ -36,7 +43,7 @@ function frrBoot(cfg) {
   }
 
   // 3. Inserir scripts e CSS.
-  const inserts = rules.filter((r) => r.type === 'insertScript' && C.matchSource(r.source, pageUrl, {}));
+  const inserts = rules.filter((r) => r.type === 'insertScript' && C.matchRule(r, ctx));
   for (const rule of inserts) {
     for (const s of rule.scripts || []) {
       if (!s || !s.value) continue;

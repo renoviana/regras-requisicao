@@ -15,9 +15,26 @@ Extensão do Firefox para criar regras sobre requisições HTTP, com os 10 tipos
 | Cancelar requisição | `{cancel: true}` |
 | Atrasar requisições | Listener bloqueante que devolve uma Promise (até 60 s) |
 
-Condição de toda regra: URL, host ou path, comparado com *é igual a*, *contém*, *regex* (`/padrão/flags`) ou *wildcard*
-(`*`). Há filtros opcionais de tipo de recurso e de método. A página de edição tem um campo para testar a regra contra
-uma URL, além de importação e exportação em JSON.
+## Condições, exceções e aviso
+
+Toda regra tem uma ou mais **condições**, e vale quando *qualquer uma* (OU) ou *todas* (E) casarem. Cada condição
+compara URL, host ou path com *é igual a*, *contém*, *regex* (`/padrão/flags`) ou *wildcard* (`*`), contra um alvo:
+
+- **Requisição:** a URL pedida;
+- **Página:** o site aberto na aba (o topo da cadeia de frames, também para requisições de iframes).
+
+As **exceções** (whitelist) usam o mesmo formato: se qualquer uma casar, a regra não vale. Exemplo: bloquear `ads`
+em todo lugar, menos no site xpto, é uma regra *Cancelar* com a condição *Requisição · URL contém `ads`* e a exceção
+*Página · Host contém `xpto`*.
+
+Há filtros opcionais de tipo de recurso e de método. O testador da página de edição aceita a URL da requisição e a da
+página, e diz qual exceção impediu a regra. Regras salvas no formato antigo (uma condição só) são convertidas ao
+carregar.
+
+Quando uma regra *Cancelar* bloqueia algo, aparece um aviso por 5 s no canto superior direito da página (desligável
+por regra). Bloqueios seguidos entram no mesmo aviso, e os que acontecem antes de a página carregar aparecem assim que
+ela estiver pronta. O bloqueio da própria página (documento principal) não gera aviso, porque não há página onde
+mostrar. O aviso usa um shadow root fechado, então o CSS do site não o afeta.
 
 ## Instalar para desenvolvimento
 
@@ -50,7 +67,7 @@ npm run lint
 
 Os testes cobrem o motor (`src/common/core.js`, `src/common/engine.js`) e o hook de página (`src/page/hook.js`, num
 `vm` com `fetch`/XHR falsos). O `tests/ui/options.ui.js` abre a página de opções no Chromium (Playwright) com um
-`browser.*` falso e cria e salva uma regra de cada tipo. As APIs do navegador (webRequest, filterResponseData, content scripts) não têm teste
+`browser.*` falso e cria e salva uma regra de cada tipo, monta o caso "ads com exceção do xpto" e confere o aviso de bloqueio. As APIs do navegador (webRequest, filterResponseData, content scripts) não têm teste
 automático: confira no Firefox.
 
 ## Estrutura
@@ -62,6 +79,7 @@ src/common/engine.js     decide o que fazer com cada requisição/header (sem AP
 src/common/types.js      tipos de regra, modelo inicial, user-agents
 src/background/          liga o motor ao webRequest e registra os scripts de página
 src/content/boot.js      mundo isolado: user-agent da página, inserir scripts, passa regras ao hook
+src/content/toast.js     aviso de bloqueio no canto da página
 src/page/hook.js         mundo da página: troca o corpo de fetch/XHR
 src/popup/, src/options/ interface
 ```

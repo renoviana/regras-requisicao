@@ -72,7 +72,7 @@ function listEditor(arr, rowFn, makeNew, addLabel) {
 // ---------- armazenamento ----------
 async function loadRules() {
   const data = await browser.storage.local.get({ enabled: true, rules: [] });
-  rules = data.rules;
+  rules = data.rules.map(C.normalizeRule);
   document.getElementById('enabled').checked = data.enabled;
 }
 
@@ -115,39 +115,77 @@ function select_(id) {
 }
 
 // ---------- editor ----------
+const KEYS = [['url', 'URL'], ['host', 'Host'], ['path', 'Path']];
+const OPERATORS = [['contains', 'contém'], ['equals', 'é igual a'], ['regex', 'casa com regex'], ['wildcard', 'casa com wildcard']];
+const SCOPES = [['request', 'Requisição'], ['page', 'Página']];
+
+/** Linha de condição/exceção: [alvo] [campo] [operador] [valor] [✕]. */
+function conditionRow(c, remove, showScope, placeholder) {
+  return h('div', { class: 'row' },
+    showScope ? select(c, 'scope', SCOPES) : null,
+    select(c, 'key', KEYS),
+    select(c, 'operator', OPERATORS),
+    h('div', { class: 'grow' }, text(c, 'value', { placeholder })),
+    remove ? h('button', { class: 'danger', onclick: remove, title: 'Remover' }, '✕') : null);
+}
+
 function sourceSection(rule) {
-  const s = rule.source;
   const isPage = rule.type === 'insertScript';
+  const conds = rule.conditions;
+
+  const condBox = h('div');
+  const drawConds = () => {
+    condBox.textContent = '';
+    if (conds.length > 1) {
+      condBox.append(h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Aplicar quando'),
+        select(rule, 'match', [['any', 'qualquer condição casar (OU)'], ['all', 'todas as condições casarem (E)']])));
+    }
+    conds.forEach((c, i) => condBox.append(conditionRow(c,
+      conds.length > 1 ? () => { conds.splice(i, 1); touch(); drawConds(); } : null,
+      !isPage, 'ex.: ads, api.exemplo.com, /\\/v1\\/(.*)/, *://*.site.com/*')));
+    condBox.append(h('button', { onclick: () => { conds.push({ scope: 'request', key: 'url', operator: 'contains', value: '' }); touch(); drawConds(); } }, '+ Condição'));
+  };
+  drawConds();
+
   const kids = [
-    h('div', { class: 'row' },
-      h('span', { class: 'muted' }, 'Se'),
-      select(s, 'key', [['url', 'URL'], ['host', 'Host'], ['path', 'Path']]),
-      select(s, 'operator', [['contains', 'contém'], ['equals', 'é igual a'], ['regex', 'casa com regex'], ['wildcard', 'casa com wildcard']]),
-      h('div', { class: 'grow' }, text(s, 'value', { placeholder: 'ex.: api.exemplo.com, /\\/v1\\/(.*)/, *://*.site.com/*' }))),
-    h('div', { class: 'muted' }, isPage
+    condBox,
+    h('div', { class: 'muted', style: 'margin-top:8px' }, isPage
       ? 'Comparado com a URL da página (documento ou iframe).'
-      : 'Regex: /padrão/flags. Wildcard: * captura qualquer trecho. Os grupos viram $1, $2… no destino.'),
+      : 'Requisição = a URL pedida. Página = o site aberto na aba. Regex: /padrão/flags. Wildcard: * captura qualquer trecho; os grupos viram $1, $2… no destino.'),
   ];
+
   if (!isPage) {
-    s.resourceTypes = s.resourceTypes || [];
-    s.methods = s.methods || [];
-    const methods = { v: s.methods.join(', ') };
-    kids.push(h('details', { open: (s.resourceTypes.length || s.methods.length) ? true : null },
+    const f = rule.filters;
+    kids.push(h('details', { open: (f.resourceTypes.length || f.methods.length) ? true : null },
       h('summary', {}, 'Filtros (tipo de recurso e método)'),
       field('Tipos de recurso (nenhum marcado = todos)', h('div', { class: 'chips' }, RESOURCE_TYPES.map(([v, label]) =>
         h('label', { class: 'check' }, h('input', {
-          type: 'checkbox', checked: s.resourceTypes.includes(v),
+          type: 'checkbox', checked: f.resourceTypes.includes(v),
           onchange: (e) => {
-            s.resourceTypes = e.target.checked ? [...s.resourceTypes, v] : s.resourceTypes.filter((x) => x !== v);
+            f.resourceTypes = e.target.checked ? [...f.resourceTypes, v] : f.resourceTypes.filter((x) => x !== v);
             touch();
           },
         }), label)))),
       field('Métodos (separados por vírgula; vazio = todos)', h('input', {
-        type: 'text', value: methods.v, placeholder: 'GET, POST',
-        oninput: (e) => { s.methods = e.target.value.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean); touch(); },
+        type: 'text', value: f.methods.join(', '), placeholder: 'GET, POST',
+        oninput: (e) => { f.methods = e.target.value.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean); touch(); },
       }))));
   }
-  return section('Condição', kids);
+
+  const out = [section('Condições', kids), exclusionsSection(rule, isPage)];
+  if (rule.type === 'cancel') {
+    out.push(section('Aviso', check(rule, 'notify', 'Mostrar aviso no canto da página quando algo for bloqueado')));
+  }
+  return out;
+}
+
+function exclusionsSection(rule, isPage) {
+  return section('Exceções (whitelist)',
+    h('div', { class: 'muted', style: 'margin-bottom:8px' }, isPage
+      ? 'A regra não vale nas páginas que casarem com qualquer exceção.'
+      : 'A regra não vale quando qualquer exceção casar. Ex.: bloquear "ads" em todo lugar, menos no site xpto → exceção Página · Host · contém · xpto.'),
+    listEditor(rule.exclusions, (ex, remove) => conditionRow(ex, remove, !isPage, isPage ? 'ex.: meusite.com' : 'ex.: xpto.com.br'),
+      () => ({ scope: isPage ? 'request' : 'page', key: 'host', operator: 'contains', value: '' }), '+ Exceção'));
 }
 
 function headerOps(arr) {
@@ -252,25 +290,42 @@ function typeSection(rule) {
 }
 
 let testerUrl = '';
+let testerPage = '';
 function testerSection() {
   return section('Testar',
-    h('input', { type: 'text', id: 'testerUrl', value: testerUrl, placeholder: 'Cole uma URL para ver se a regra casa', oninput: (e) => { testerUrl = e.target.value; refreshTester(); } }),
+    h('div', { class: 'row' },
+      h('div', { class: 'grow' }, h('input', { type: 'text', id: 'testerUrl', value: testerUrl, placeholder: 'URL da requisição', oninput: (e) => { testerUrl = e.target.value; refreshTester(); } })),
+      h('div', { class: 'grow' }, h('input', { type: 'text', id: 'testerPage', value: testerPage, placeholder: 'URL da página (opcional; vazio = a mesma)', oninput: (e) => { testerPage = e.target.value; refreshTester(); } }))),
     h('div', { id: 'testerOut' }));
+}
+
+function describe(c) {
+  const scope = (SCOPES.find(([v]) => v === c.scope) || SCOPES[0])[1];
+  const key = (KEYS.find(([v]) => v === c.key) || KEYS[0])[1];
+  const op = (OPERATORS.find(([v]) => v === c.operator) || OPERATORS[0])[1];
+  return `${scope} · ${key} ${op} "${c.value}"`;
 }
 
 function refreshTester() {
   const out = document.getElementById('testerOut');
   if (!out || !draft) return;
   out.textContent = '';
-  if (!testerUrl.trim()) return;
-  const m = C.matchSource(draft.source, testerUrl.trim(), {});
+  const url = testerUrl.trim();
+  if (!url) return;
+  const ctx = { url, pageUrl: testerPage.trim() || url };
+  const ex = C.matchExclusion(draft, ctx);
+  if (ex) {
+    out.append(h('div', { class: 'result no' }, `Não vale aqui: a exceção ${describe(ex)} casou.`));
+    return;
+  }
+  const m = C.matchRule(draft, ctx);
   if (!m) {
     out.append(h('div', { class: 'result no' }, 'Não casa.'));
     return;
   }
   let msg = 'Casa' + (m.groups.length ? ` (grupos: ${m.groups.map((g, i) => `$${i + 1}=${g}`).join(', ')})` : '') + '.';
   if (URL_TYPES.includes(draft.type)) {
-    const r = E.evaluateRequest([Object.assign({}, draft, { enabled: true })], { url: testerUrl.trim() });
+    const r = E.evaluateRequest([Object.assign({}, draft, { enabled: true })], { url, documentUrl: ctx.pageUrl });
     msg += r.redirectUrl ? `\nNova URL: ${r.redirectUrl}` : '\nA URL não muda.';
   }
   out.append(h('div', { class: 'result ok', style: 'white-space: pre-wrap' }, msg));
@@ -301,15 +356,22 @@ function renderEditor() {
   refreshTester();
 }
 
+function regexError(c) {
+  if (c.operator !== 'regex' || !c.value) return null;
+  try {
+    const m = /^\/(.*)\/([a-z]*)$/s.exec(c.value);
+    new RegExp(m ? m[1] : c.value, m ? m[2].replace(/g/g, '') : '');
+    return null;
+  } catch (e) {
+    return `Regex inválida em "${c.value}": ${e.message}`;
+  }
+}
+
 function validate(rule) {
-  if (!rule.source.value) return 'Preencha o valor da condição.';
-  if (rule.source.operator === 'regex') {
-    try {
-      const m = /^\/(.*)\/([a-z]*)$/s.exec(rule.source.value);
-      new RegExp(m ? m[1] : rule.source.value, m ? m[2].replace(/g/g, '') : '');
-    } catch (e) {
-      return 'Regex inválida na condição: ' + e.message;
-    }
+  if (!rule.conditions.some((c) => c.value)) return 'Preencha o valor de pelo menos uma condição.';
+  for (const c of [...rule.conditions, ...rule.exclusions]) {
+    const err = regexError(c);
+    if (err) return err;
   }
   if (rule.type === 'redirect' && !rule.destination) return 'Preencha a URL de destino.';
   if (rule.type === 'replace' && rule.fromIsRegex) {
@@ -404,9 +466,14 @@ async function importRules(file) {
     const known = new Set(rules.map((r) => r.id));
     let added = 0;
     for (const r of list) {
-      if (!r || !TYPES[r.type] || !r.source) continue;
+      if (!r || !TYPES[r.type] || !(r.source || r.conditions)) continue;
       const base = newRule(r.type);
-      const rule = Object.assign(base, r);
+      // Regra antiga (com `source`) não pode herdar as condições vazias do modelo novo.
+      if (r.source) {
+        delete base.conditions;
+        delete base.filters;
+      }
+      const rule = C.normalizeRule(Object.assign(base, r));
       if (known.has(rule.id)) rule.id = base.id;
       rules.push(rule);
       added++;
@@ -437,7 +504,7 @@ browser.storage.onChanged.addListener(async (changes, area) => {
   if (area !== 'local') return;
   if (changes.enabled) document.getElementById('enabled').checked = changes.enabled.newValue;
   if (changes.rules) {
-    rules = changes.rules.newValue || [];
+    rules = (changes.rules.newValue || []).map(C.normalizeRule);
     renderList();
   }
 });
