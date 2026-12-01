@@ -240,7 +240,23 @@ browser.webRequest.onErrorOccurred.addListener(forget, { urls: ['<all_urls>'] })
 
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && (changes.rules || changes.enabled)) load();
+  if (area === 'local') sync.onLocalChange(changes).catch((e) => console.warn('[regras] sincronização:', e));
 });
+
+// ---------- sincronização pela assistant_api, com login pelo Google (src/background/sync.js) ----------
+const sync = globalThis.FRRSync.createSync({ browser, fetch: (...a) => fetch(...a) });
+
+browser.runtime.onMessage.addListener((msg) => {
+  if (!msg || typeof msg.type !== 'string' || !msg.type.startsWith('sync-')) return undefined;
+  const reply = (p) => p.then(() => ({ ok: true }), (e) => ({ ok: false, error: e.message || String(e) }));
+  if (msg.type === 'sync-login') return reply(sync.login(msg.server));
+  if (msg.type === 'sync-now') return reply(sync.syncNow());
+  if (msg.type === 'sync-logout') return reply(sync.logout());
+  if (msg.type === 'sync-redirect-url') return Promise.resolve({ ok: true, url: browser.identity.getRedirectURL() });
+  return undefined;
+});
+
+setInterval(() => sync.syncNow().catch(() => {}), globalThis.FRRSync.SYNC_INTERVAL_MS);
 
 (async () => {
   // Registro de uma sessão anterior (recarga da extensão) não pode duplicar o hook.
@@ -251,4 +267,5 @@ browser.storage.onChanged.addListener((changes, area) => {
     /* nada registrado */
   }
   await load();
+  sync.syncNow().catch(() => {});
 })();

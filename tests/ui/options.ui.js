@@ -98,6 +98,71 @@ const SHIM = `
   const toastSumiu = await site.evaluate(() => ![...document.querySelectorAll('div')].some((d) => d.style.position === 'fixed'));
   console.log(`toast: visível=${toastVisivel} sumiu=${toastSumiu}`);
   if (!toastVisivel || !toastSumiu) falhas++;
+  // Sincronização: com browser.identity (Firefox) aparece o botão; login manda o Client ID ao background.
+  const sp = await browser.newPage();
+  sp.on('pageerror', (e) => errors.push('sync: ' + e.message));
+  sp.on('dialog', (d) => d.accept());
+  await sp.addInitScript(`
+    window.__store = { enabled: true, rules: [], syncConfig: {}, syncStatus: {} };
+    window.__msgs = [];
+    const listeners = [];
+    window.browser = {
+      storage: {
+        local: {
+          get: async (d) => Object.assign({}, d, JSON.parse(JSON.stringify(window.__store))),
+          set: async (o) => {
+            const changes = {};
+            for (const k of Object.keys(o)) changes[k] = { newValue: o[k] };
+            Object.assign(window.__store, JSON.parse(JSON.stringify(o)));
+            listeners.forEach((l) => l(changes, 'local'));
+          },
+        },
+        onChanged: { addListener: (l) => listeners.push(l) },
+      },
+      identity: { getRedirectURL: () => 'https://abc123.extensions.allizom.org/' },
+      runtime: {
+        getURL: (p) => p,
+        sendMessage: async (m) => {
+          window.__msgs.push(m);
+          if (m.type === 'sync-login') {
+            await window.browser.storage.local.set({
+              syncConfig: { server: m.server, active: true, email: 'pessoa@gmail.com', sessao: 's' },
+              syncStatus: { state: 'ok', lastSync: Date.now() },
+            });
+          }
+          return { ok: true };
+        },
+      },
+      tabs: { create() {} },
+    };
+  `);
+  await sp.goto('file://' + path.join(__dirname, '../../src/options/options.html'));
+  const botaoVisivel = await sp.isVisible('#syncOpen');
+  const linhaAntes = await sp.textContent('#syncLine');
+  await sp.click('#syncOpen');
+  const redirect = await sp.inputValue('#syncRedirect');
+  const sairEscondido = await sp.isHidden('#syncLogout');
+  const servidorPadrao = await sp.inputValue('#syncServer');
+  await sp.fill('#syncServer', 'https://meu.servidor.com');
+  await sp.click('#syncLogin');
+  await sp.waitForTimeout(200);
+  const msgs = await sp.evaluate(() => window.__msgs);
+  const linhaDepois = await sp.textContent('#syncLine');
+  const estado = await sp.textContent('#syncState');
+  const sairVisivel = await sp.isVisible('#syncLogout');
+  if (process.env.SHOT) await sp.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-sync.png') });
+  const syncOk = botaoVisivel && linhaAntes === 'Desligada' && redirect === 'https://abc123.extensions.allizom.org/'
+    && sairEscondido && servidorPadrao === 'https://renoviana.com.br'
+    && msgs.length === 1 && msgs[0].type === 'sync-login' && msgs[0].server === 'https://meu.servidor.com'
+    && linhaDepois === 'pessoa@gmail.com' && estado.includes('Conectado como pessoa@gmail.com') && sairVisivel;
+  console.log(`sincronização: ${syncOk ? 'ok' : 'FALHOU'} | ${linhaAntes} → ${linhaDepois} | ${estado}`);
+  if (!syncOk) falhas++;
+
+  // Sem browser.identity (página da versão do Chrome), o botão não aparece.
+  const semSync = !(await page.isVisible('#syncOpen'));
+  console.log(`sem identity, sem botão: ${semSync ? 'ok' : 'FALHOU'}`);
+  if (!semSync) falhas++;
+
   await browser.close();
 
   console.log(`tipos: ${types.length}, salvas: ${salvas}, testador: ${JSON.stringify(teste)}, erros JS: ${errors.length}`);

@@ -77,7 +77,7 @@
   function newRule(type) {
     const t = TYPES[type];
     return Object.assign(
-      { id: (crypto.randomUUID && crypto.randomUUID()) || String(Date.now() + Math.random()), type, name: t.label, enabled: true },
+      { id: (crypto.randomUUID && crypto.randomUUID()) || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2), type, name: t.label, enabled: true },
       t.make(),
     );
   }

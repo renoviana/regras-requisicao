@@ -495,7 +495,11 @@ document.getElementById('new').addEventListener('click', openModal);
 document.getElementById('closeModal').addEventListener('click', closeModal);
 document.getElementById('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeModal();
+  if (e.key === 'Escape') {
+    closeModal();
+    const sm = document.getElementById('syncModal');
+    if (sm) sm.hidden = true;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key === 's' && draft) { e.preventDefault(); saveDraft(); }
 });
 document.getElementById('enabled').addEventListener('change', (e) => browser.storage.local.set({ enabled: e.target.checked }));
@@ -507,6 +511,7 @@ window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); 
 browser.storage.onChanged.addListener(async (changes, area) => {
   if (area !== 'local') return;
   if (changes.enabled) document.getElementById('enabled').checked = changes.enabled.newValue;
+  if (changes.syncStatus || changes.syncConfig) renderSync();
   if (changes.chromeStatus) {
     platformStatus = changes.chromeStatus.newValue || {};
     if (draft && !dirty) renderEditor();
@@ -516,6 +521,71 @@ browser.storage.onChanged.addListener(async (changes, area) => {
     renderList();
   }
 });
+
+// ---------- sincronização (só Firefox: o background tem o sync.js) ----------
+const SYNC_AVAILABLE = !PLATFORM && !!(browser.identity && browser.identity.getRedirectURL);
+
+function syncDescribe(cfg, st) {
+  if (!cfg.active) return { cls: '', line: 'Desligada', text: 'Desligada. Entre com o Google para sincronizar as regras entre computadores.' };
+  const who = cfg.email || st.email || 'conta Google';
+  const when = st.lastSync ? new Date(st.lastSync).toLocaleString('pt-BR') : 'ainda não';
+  if (st.state === 'syncing') return { cls: 'syncing', line: 'Sincronizando…', text: `Conectado como ${who}. Sincronizando…` };
+  if (st.state === 'login') return { cls: 'login', line: 'Entre de novo', text: `${st.error || 'É preciso entrar de novo.'} Clique em "Entrar com Google".` };
+  if (st.state === 'error') return { cls: 'error', line: 'Erro', text: `Conectado como ${who}. Última sincronização: ${when}. Erro: ${st.error}` };
+  return { cls: 'ok', line: who, text: `Conectado como ${who}. Última sincronização: ${when}.` };
+}
+
+async function renderSync() {
+  if (!SYNC_AVAILABLE) return;
+  const { syncConfig: cfg = {}, syncStatus: st = {} } = await browser.storage.local.get({ syncConfig: {}, syncStatus: {} });
+  const d = syncDescribe(cfg, st);
+  document.getElementById('syncOpen').hidden = false;
+  document.getElementById('syncDot').className = 'sync-dot ' + d.cls;
+  document.getElementById('syncLine').textContent = d.line;
+  const state = document.getElementById('syncState');
+  state.textContent = d.text;
+  state.className = 'result ' + (d.cls === 'ok' || d.cls === 'syncing' ? 'ok' : cfg.active ? 'no' : '');
+  const input = document.getElementById('syncServer');
+  if (document.activeElement !== input) input.value = cfg.server || 'https://renoviana.com.br';
+  document.getElementById('syncLogout').hidden = !cfg.active;
+  document.getElementById('syncNow').hidden = !cfg.active;
+  document.getElementById('syncLogin').textContent = cfg.active ? 'Trocar de conta' : 'Entrar com Google';
+}
+
+async function syncCall(type, extra, button) {
+  if (button) button.disabled = true;
+  try {
+    const res = await browser.runtime.sendMessage(Object.assign({ type }, extra));
+    if (res && !res.ok) alert(res.error);
+  } finally {
+    if (button) button.disabled = false;
+    renderSync();
+  }
+}
+
+function setupSync() {
+  if (!SYNC_AVAILABLE) return;
+  const modal = document.getElementById('syncModal');
+  document.getElementById('syncOpen').addEventListener('click', () => { modal.hidden = false; });
+  document.getElementById('syncClose').addEventListener('click', () => { modal.hidden = true; });
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.hidden = true; });
+  document.getElementById('syncRedirect').value = browser.identity.getRedirectURL();
+  document.getElementById('syncCopy').addEventListener('click', () => {
+    const input = document.getElementById('syncRedirect');
+    input.select();
+    navigator.clipboard.writeText(input.value).catch(() => document.execCommand('copy'));
+  });
+  document.getElementById('syncLogin').addEventListener('click', (e) => {
+    const server = document.getElementById('syncServer').value.trim();
+    if (!server) { alert('Informe o endereço do servidor.'); return; }
+    syncCall('sync-login', { server }, e.currentTarget);
+  });
+  document.getElementById('syncNow').addEventListener('click', (e) => syncCall('sync-now', {}, e.currentTarget));
+  document.getElementById('syncLogout').addEventListener('click', (e) => {
+    if (confirm('Sair da sincronização? As regras continuam neste computador e no servidor.')) syncCall('sync-logout', {}, e.currentTarget);
+  });
+  renderSync();
+}
 
 function platformSection(rule) {
   if (!PLATFORM) return null;
@@ -530,6 +600,7 @@ function platformSection(rule) {
     browser.runtime.sendMessage({ type: 'frr-resync' }).catch(() => {});
   }
   renderTypeList();
+  setupSync();
   await loadRules();
   renderList();
   renderEditor();

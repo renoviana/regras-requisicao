@@ -1,30 +1,43 @@
 # Política de privacidade: Regras de Requisição
 
-Última atualização: 30 de novembro de 2026.
+Versão publicada: https://renoviana.com.br/privacidade/regras-requisicao
 
-A extensão Regras de Requisição não coleta, não armazena fora do seu navegador, não vende e não transmite nenhum dado
-pessoal ou de navegação.
+Última atualização: 1 de dezembro de 2026.
+
+A extensão Regras de Requisição (Firefox e Chrome) aplica regras que você mesmo cria sobre as requisições do
+navegador: bloquear, redirecionar, alterar headers, corpo e resposta, atrasar e inserir scripts.
 
 ## O que a extensão acessa
 
 Para aplicar as regras que você cria, a extensão vê as URLs, os headers e, quando há regra para isso, o corpo das
 requisições feitas pelo navegador. Ela também vê a URL da página aberta em cada aba. Esse acesso acontece só dentro do
-seu navegador, no momento da requisição, e serve só para decidir se uma regra se aplica.
+seu navegador, no momento da requisição, e serve só para decidir se uma regra se aplica. A extensão não coleta nem envia
+o seu histórico de navegação, o conteúdo das requisições e respostas, senhas, cookies ou dados de formulários.
 
 ## O que fica guardado
 
-As regras que você cria ficam no armazenamento local da extensão (`chrome.storage.local`), no seu computador. Elas só
-saem dali quando você usa **Exportar**, que gera um arquivo que você mesmo salva.
+As regras que você cria ficam no armazenamento local da extensão, no seu computador. Elas só saem dali em dois casos,
+ambos por escolha sua: quando você usa **Exportar**, que gera um arquivo que você mesmo salva, e quando você liga a
+sincronização.
 
-## O que é enviado
+## Sincronização entre computadores (opcional)
 
-Nada. A extensão não tem servidor, análise de uso, anúncios nem rastreamento. Os únicos pedidos de rede que ela causa
-são os que as suas regras definem: por exemplo, um redirecionamento para uma URL que você escolheu, ou um script que
-você mandou carregar de uma URL.
+Se você entrar com o Google na janela de sincronização (na versão do Firefox), as suas regras passam a ser guardadas no
+servidor `renoviana.com.br`, operado por nós, para aparecer nos seus outros computadores. São enviadas as regras, como
+você as criou (elas podem conter o que você mesmo escreveu, como valores de headers), e as datas de alteração e de
+exclusão de cada regra. Do login com o Google, a extensão usa só o seu e-mail, para identificar a sua conta. A
+sincronização usa HTTPS, e só a sua conta lê as suas regras. Ao sair, nada mais é enviado.
 
-## Terceiros
+## Compartilhamento
 
-Nenhum dado é compartilhado com terceiros.
+Nenhum dado é vendido ou compartilhado com terceiros. Sem a sincronização ligada, a extensão não envia nada a nenhum
+servidor. Os únicos pedidos de rede que ela causa são os que as suas regras definem, como um redirecionamento para uma
+URL que você escolheu.
+
+## Código remoto
+
+Todo o código da extensão está incluído no pacote instalado. A extensão só executa código que você mesmo escreve, ou
+indica por URL, nas regras de "Inserir scripts", e apenas nas páginas que você escolheu.
 
 ## Contato
 

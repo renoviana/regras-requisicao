@@ -52,3 +52,17 @@ section.platform { border-color: #b45309; }
 section.platform h3 { color: #f59e0b; }
 .note { margin-bottom: 6px; padding-left: 14px; position: relative; }
 .note::before { content: "⚠"; position: absolute; left: 0; color: #f59e0b; font-size: 11px; top: 2px; }
+.sync-open { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; }
+.sync-open[hidden] { display: none; }
+.sync-text { display: flex; flex-direction: column; min-width: 0; }
+.sync-text .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sync-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
+.sync-dot.ok { background: var(--ok); }
+.sync-dot.syncing { background: var(--accent); }
+.sync-dot.error, .sync-dot.login { background: var(--danger); }
+.sync-sheet { width: 560px; }
+.sync-body { padding: 16px; }
+.sync-body p { margin-top: 0; }
+.sync-body .result { margin: 0 0 14px; }
+.steps { margin: 6px 0 0; padding-left: 20px; line-height: 1.6; }
+.sync-actions { position: static; padding-bottom: 0; background: none; }

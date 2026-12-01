@@ -77,7 +77,9 @@ manifest.json            MV2: webRequestBlocking + filterResponseData
 src/common/core.js       casamento de URL e transformação de corpo (sem API do navegador)
 src/common/engine.js     decide o que fazer com cada requisição/header (sem API do navegador)
 src/common/types.js      tipos de regra, modelo inicial, user-agents
+src/common/syncmerge.js  junção das regras entre computadores (sem API do navegador)
 src/background/          liga o motor ao webRequest e registra os scripts de página
+src/background/sync.js   login com Google e sincronização pela assistant_api
 src/content/boot.js      mundo isolado: user-agent da página, inserir scripts, passa regras ao hook
 src/content/toast.js     aviso de bloqueio no canto da página
 src/page/hook.js         mundo da página: troca o corpo de fetch/XHR
@@ -137,6 +139,37 @@ cada requisição em JavaScript, então as regras são traduzidas:
 `tests/chrome-compile.test.js` confere a tradução. `tests/ui/chrome.e2e.js` carrega `dist/chrome` no Chromium, liga
 "Permitir scripts do usuário" pela tela de extensões e confere cada tipo de regra contra um servidor local.
 
+## Sincronização entre computadores (Firefox)
+
+Opcional, pela janela **Sincronização** da página de opções. As regras ficam na `assistant_api`
+(`https://renoviana.com.br`, plano `2026-12-01_regras_extensao_sincronizadas.md` lá e no `assistant_model`).
+
+- **Login:** "Entrar com Google".
+  - A extensão lê o client id em `<servidor>/api/auth/google/config`. É o mesmo client do botão do Garimpo e do
+    `/login` da API.
+  - Ela pede um ID token ao Google por `identity.launchWebAuthFlow` e confere o `nonce` na volta.
+  - Depois troca o ID token em `POST /api/auth/google` pela **sessão da extensão**. Essa sessão só abre
+    `/api/regras/` e fica presa ao token da API que você já tem; nenhum token novo é emitido.
+- **Antes do primeiro login:**
+  - No Google Cloud, cadastre no client do Garimpo, em *URIs de redirecionamento autorizados*, a URL mostrada na
+    janela (`https://<id>.extensions.allizom.org/`). Ela vem do id da extensão e é a mesma em todo computador.
+  - No servidor, o seu e-mail precisa estar em `GOOGLE_LOGIN_USUARIOS`.
+- **Junção regra por regra** (`syncmerge.js`):
+  - cada regra guarda a hora da última alteração, e a mais nova vence;
+  - uma regra excluída deixa um registro de exclusão, para não voltar de outro computador;
+  - duas máquinas editando regras diferentes não perdem nada.
+- **Ciclo:**
+  - `GET /api/regras/`, junta com o local, grava no local o que mudou e faz `PUT` com a versão lida.
+  - Com `409` (outro computador gravou no meio), baixa de novo e junta, até 3 vezes.
+  - Roda ao entrar, ao abrir o navegador, a cada 5 min e 2 s depois de cada alteração.
+- **Sessão recusada (`401`):** a sessão some, e a janela pede "Entre de novo com o Google". Isso acontece depois de
+  180 dias, ou se o token da API foi trocado.
+- O interruptor geral (**Ativo**) não sincroniza: pausar num computador não pausa nos outros.
+- A versão do Chrome ainda não tem sincronização.
+
+`tests/sync.test.js` simula dois computadores contra uma API falsa, com a mesma regra de versão do servidor.
+
 ## Privacidade
 
-A extensão não coleta nem envia dados: veja [PRIVACY.md](PRIVACY.md).
+Sem a sincronização, a extensão não envia nada. Com ela, as regras vão para a sua `assistant_api`. Política completa:
+https://renoviana.com.br/privacidade/regras-requisicao (o mesmo texto está em [PRIVACY.md](PRIVACY.md)).

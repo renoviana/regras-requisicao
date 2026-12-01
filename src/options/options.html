@@ -14,6 +14,10 @@
     </div>
     <button class="primary wide" id="new">+ Nova regra</button>
     <ul id="rules"></ul>
+    <button id="syncOpen" class="sync-open" hidden>
+      <span class="sync-dot" id="syncDot"></span>
+      <span class="sync-text"><b>Sincronização</b><span class="muted" id="syncLine">Desligada</span></span>
+    </button>
     <div class="aside-foot">
       <button id="export">Exportar</button>
       <button id="import">Importar</button>
@@ -26,6 +30,36 @@
     <div class="sheet">
       <div class="sheet-head"><strong>Nova regra</strong><button class="close" id="closeModal" aria-label="Fechar">✕</button></div>
       <div id="typeList"></div>
+    </div>
+  </div>
+
+  <div id="syncModal" class="modal" hidden>
+    <div class="sheet sync-sheet">
+      <div class="sheet-head"><strong>Sincronização com o Google</strong><button class="close" id="syncClose" aria-label="Fechar">✕</button></div>
+      <div class="sync-body">
+        <p class="muted">As regras ficam guardadas no servidor (a sua assistant_api) e aparecem em todos os computadores em que você entrar com a mesma conta do Google. O interruptor geral (Ativo) não sincroniza.</p>
+        <div class="result" id="syncState"></div>
+        <div class="field">
+          <label for="syncServer">Servidor</label>
+          <input type="text" id="syncServer" placeholder="https://renoviana.com.br" spellcheck="false">
+        </div>
+        <details>
+          <summary>Antes do primeiro login</summary>
+          <ol class="steps">
+            <li>No Google Cloud, no client OAuth do Garimpo (o mesmo do botão do <code>/login</code>), acrescente em <b>URIs de redirecionamento autorizados</b> a URL abaixo. Ela é a mesma em todos os computadores.</li>
+            <li>No servidor, o seu e-mail precisa estar em <code>GOOGLE_LOGIN_USUARIOS</code>.</li>
+          </ol>
+          <div class="field">
+            <label>URL de redirecionamento desta extensão</label>
+            <div class="row"><input type="text" id="syncRedirect" readonly><button id="syncCopy">Copiar</button></div>
+          </div>
+        </details>
+        <div class="actions sync-actions">
+          <button id="syncLogout" class="danger">Sair</button>
+          <button id="syncNow">Sincronizar agora</button>
+          <button id="syncLogin" class="primary">Entrar com Google</button>
+        </div>
+      </div>
     </div>
   </div>
 
