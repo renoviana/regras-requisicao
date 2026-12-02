@@ -159,6 +159,19 @@ acrescentarem itens ao menu de contexto da aba Network, por isso o painel é pr�
   - **Copiar URL**.
 - **Revisão no editor:** o painel manda o rascunho ao background (`frr-abrir-rascunho`), que o guarda em `ruleDraft` e
   abre as opções. Ali a regra aparece como nova, ainda não salva, para você revisar.
+- **Detalhes da requisição** (o que era o request2code): clicar numa requisição abre, ao lado da lista, as abas:
+  - **Código:** a requisição pronta em **Python** (`requests`), **JS** (`fetch`), **cURL**, **PHP** (`curl_*`) e **Go**
+    (`net/http`), com realce e Copiar. Trata JSON, form-urlencoded, multipart e texto, e põe os cookies à parte
+    (`cookies=` no Python, `-b` no cURL). Os conversores ficam em `src/devtools/converters.js`.
+  - **Resposta:** status, tipo e a resposta em **Formatado**, **Árvore** (JSON, com nós que abrem e fecham) ou **Raw**,
+    com Copiar. Para uma requisição bloqueada, diz qual regra a bloqueou.
+  - A linguagem, o modo da resposta e a largura da lista (o divisor arrasta) ficam lembrados neste navegador.
+- **Filtro por tipo:** Tudo, XHR/Fetch, JS, CSS, Img, Doc e Outro, somado ao filtro por URL.
+- **Diferenças em relação ao request2code:**
+  - os headers do HTTP/2 (`:authority`…) e o `Content-Length` não vão para o código;
+  - o fetch lê a resposta como texto e só tenta JSON depois;
+  - o realce acha o comentário mesmo quando o mesmo símbolo aparece antes dentro de uma string;
+  - a interface é só em português.
 
 `tests/ui/devtools.ui.js` testa o painel e o rascunho nas opções, com a API de DevTools simulada.
 

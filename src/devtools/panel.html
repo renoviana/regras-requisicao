@@ -8,23 +8,70 @@
 <body>
   <div class="barra">
     <input type="text" id="filtro" placeholder="Filtrar URL" spellcheck="false">
+    <div class="tipos" id="tipos" role="group" aria-label="Tipo de recurso">
+      <button type="button" data-tipo="" class="ativo">Tudo</button>
+      <button type="button" data-tipo="xhr">XHR/Fetch</button>
+      <button type="button" data-tipo="js">JS</button>
+      <button type="button" data-tipo="css">CSS</button>
+      <button type="button" data-tipo="img">Img</button>
+      <button type="button" data-tipo="doc">Doc</button>
+      <button type="button" data-tipo="other">Outro</button>
+    </div>
     <label class="opcao"><input type="checkbox" id="preservar"> Preservar ao navegar</label>
     <button id="limpar" title="Limpar a lista">Limpar</button>
     <span class="conta" id="conta"></span>
   </div>
-  <div class="tabela-caixa">
-    <table>
-      <thead>
-        <tr><th class="c-metodo">Método</th><th class="c-status">Status</th><th class="c-tipo">Tipo</th><th class="c-url">URL</th><th class="c-regras">Regras</th><th class="c-tamanho">Tamanho</th><th class="c-tempo">Tempo</th></tr>
-      </thead>
-      <tbody id="linhas"></tbody>
-    </table>
-    <p class="vazio" id="vazio">Recarregue a página para ver as requisições. Clique com o botão direito numa requisição para criar uma regra a partir dela.</p>
+
+  <div class="principal" id="principal">
+    <div class="tabela-caixa" id="lista">
+      <table>
+        <thead>
+          <tr><th class="c-metodo">Método</th><th class="c-status">Status</th><th class="c-tipo">Tipo</th><th class="c-url">URL</th><th class="c-regras">Regras</th><th class="c-tamanho">Tamanho</th><th class="c-tempo">Tempo</th></tr>
+        </thead>
+        <tbody id="linhas"></tbody>
+      </table>
+      <p class="vazio" id="vazio">Recarregue a página para ver as requisições. Clique numa requisição para ver o código e a resposta; com o botão direito, crie uma regra a partir dela.</p>
+    </div>
+
+    <div class="divisor" id="divisor" role="separator" aria-orientation="vertical" aria-label="Redimensionar" hidden></div>
+
+    <section class="detalhes" id="detalhes" hidden>
+      <div class="abas" role="tablist">
+        <button type="button" role="tab" data-aba="codigo" class="ativa">Código</button>
+        <button type="button" role="tab" data-aba="resposta">Resposta</button>
+        <span class="url-detalhe" id="urlDetalhe"></span>
+        <button type="button" class="fechar" id="fecharDetalhes" title="Fechar" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="aba" id="aba-codigo">
+        <div class="ferramentas">
+          <div class="linguagens" id="linguagens" role="group" aria-label="Linguagem"></div>
+          <button type="button" id="copiarCodigo">Copiar código</button>
+        </div>
+        <pre class="codigo"><code id="codigo"></code></pre>
+      </div>
+
+      <div class="aba" id="aba-resposta" hidden>
+        <div class="ferramentas">
+          <span id="statusResposta"></span>
+          <div class="modos" id="modos" role="group" aria-label="Visualização">
+            <button type="button" data-modo="formatado" class="ativo">Formatado</button>
+            <button type="button" data-modo="arvore">Árvore</button>
+            <button type="button" data-modo="raw">Raw</button>
+          </div>
+          <button type="button" id="copiarResposta">Copiar</button>
+        </div>
+        <pre class="codigo" id="respostaTexto"></pre>
+        <div class="arvore" id="respostaArvore" hidden></div>
+      </div>
+    </section>
   </div>
+
   <div class="menu" id="menu" role="menu" hidden></div>
   <div class="aviso" id="aviso" role="status" hidden></div>
 
   <script src="../common/types.js"></script>
+  <script src="converters.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

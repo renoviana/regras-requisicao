@@ -26,7 +26,10 @@ const SHIM_PAINEL = `
   window.__nav = () => navs.forEach((f) => f('https://site.com/'));
   window.__aviso = (m) => porta.forEach((f) => f(m));
   window.__entrada = (method, url, status, mime, corpo, enviado) => ({
-    request: { method, url, postData: enviado ? { text: enviado } : undefined },
+    request: {
+      method, url, postData: enviado ? { text: enviado } : undefined,
+      headers: enviado ? [{ name: ':authority', value: 'site.com' }, { name: 'Content-Type', value: 'application/json' }, { name: 'Cookie', value: 's=1' }] : [],
+    },
     response: { status, content: { mimeType: mime, size: (corpo || '').length } },
     time: 42,
     getContent: async () => [corpo, mime],
@@ -42,7 +45,8 @@ const SHIM_PAINEL = `
     console.log(`${ok ? 'ok  ' : 'FALHOU'} ${nome}${detalhe ? ' — ' + detalhe : ''}`);
   };
 
-  const p = await browser.newPage({ viewport: { width: 1100, height: 500 } });
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 500 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const p = await ctx.newPage();
   p.on('pageerror', (e) => erros.push(e.message));
   await p.addInitScript(SHIM_PAINEL);
   await p.goto(PAINEL);
@@ -105,6 +109,60 @@ const SHIM_PAINEL = `
   msg = (await p.evaluate(() => window.__msgs)).pop();
   confere('editar corpo leva o que foi enviado e o método', msg.rule.type === 'requestBody' && msg.rule.mod.value === '{"id":1}'
     && JSON.stringify(msg.rule.filters.methods) === '["POST"]');
+
+  // Detalhes (vindos do request2code): código, resposta, filtro por tipo e divisor.
+  confere('sem clique, sem detalhes', await p.isHidden('#detalhes'));
+  await p.click('#linhas tr:nth-child(3) td.c-url');
+  confere('clique abre os detalhes', await p.isVisible('#detalhes') && (await p.textContent('#urlDetalhe')) === 'https://site.com/api/usuario?id=1');
+  let codigo = await p.textContent('#codigo');
+  confere('código em Python por padrão', codigo.startsWith('import requests') && codigo.includes('requests.post(') && codigo.includes('json_data = {')
+    && codigo.includes('cookies = {') && !codigo.includes(':authority'), codigo.split('\n')[0]);
+  confere('código com realce', (await p.$$('#codigo span.str')).length > 0);
+  await p.click('#linguagens button:has-text("cURL")');
+  codigo = await p.textContent('#codigo');
+  confere('troca para cURL', codigo.startsWith('curl -X POST') && codigo.includes('-b "s=1"'));
+  await p.click('#copiarCodigo');
+  await p.waitForTimeout(100);
+  const copiado = await p.evaluate(() => navigator.clipboard.readText());
+  confere('copiar código', copiado === codigo && (await p.textContent('#copiarCodigo')).includes('Copiado'));
+  confere('linguagem lembrada', (await p.evaluate(() => localStorage.getItem('frr.painel.linguagem'))) === 'curl');
+
+  await p.click('.abas button:has-text("Resposta")');
+  await p.waitForTimeout(100);
+  confere('resposta formatada', (await p.textContent('#respostaTexto')) === '{\n  "nome": "a",\n  "vip": false\n}'
+    && (await p.textContent('#statusResposta')).includes('200') && (await p.textContent('#statusResposta')).includes('application/json'));
+  await p.click('#modos button:has-text("Árvore")');
+  confere('árvore do JSON', await p.isVisible('#respostaArvore') && (await p.$$('#respostaArvore .jt-key')).length === 2);
+  await p.click('#respostaArvore .jt-toggle');
+  confere('árvore recolhe', (await p.textContent('#respostaArvore .jt-summary')) === '2 chaves' && await p.isVisible('#respostaArvore .jt-summary'));
+  await p.click('#modos button:has-text("Raw")');
+  confere('resposta raw', (await p.textContent('#respostaTexto')) === '{"nome":"a","vip":false}');
+
+  await p.click('#linhas tr:nth-child(2) td.c-url');
+  await p.waitForTimeout(50);
+  confere('bloqueada explica que não houve resposta', (await p.textContent('#respostaTexto')).includes('bloqueada pela regra Bloquear anúncios'));
+  await p.click('.abas button:has-text("Código")');
+  confere('bloqueada também gera código', (await p.textContent('#codigo')).includes('https://ads.com/banner.js'));
+
+  await p.click('#tipos button:has-text("JS")');
+  await p.waitForTimeout(50);
+  confere('filtro por tipo', (await p.$$('#linhas tr')).length === 2 && (await p.textContent('#conta')) === '2 de 3');
+  await p.click('#tipos button:has-text("XHR/Fetch")');
+  await p.waitForTimeout(50);
+  confere('filtro XHR', (await p.$$('#linhas tr')).length === 1);
+  await p.click('#tipos button:has-text("Tudo")');
+
+  const antes = await p.evaluate(() => document.getElementById('lista').getBoundingClientRect().width);
+  const caixa = await (await p.$('#divisor')).boundingBox();
+  await p.mouse.move(caixa.x + 2, caixa.y + 100);
+  await p.mouse.down();
+  await p.mouse.move(caixa.x - 150, caixa.y + 100, { steps: 5 });
+  await p.mouse.up();
+  const depois = await p.evaluate(() => document.getElementById('lista').getBoundingClientRect().width);
+  confere('divisor redimensiona', Math.abs(antes - 150 - depois) < 8 && Number(await p.evaluate(() => localStorage.getItem('frr.painel.largura'))) > 0, `${Math.round(antes)} -> ${Math.round(depois)}`);
+  if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-detalhes.png') });
+  await p.click('#fecharDetalhes');
+  confere('fechar detalhes', await p.isHidden('#detalhes'));
 
   // Esc fecha o menu; navegar limpa; com "Preservar", não.
   await p.click('#linhas tr:nth-child(1) td.c-url', { button: 'right' });

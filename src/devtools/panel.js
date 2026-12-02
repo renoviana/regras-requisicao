@@ -11,6 +11,7 @@
 'use strict';
 
 const { newRule } = globalThis.FRRTypes;
+const Conv = globalThis.FRRConverters;
 
 const LIMITE_LINHAS = 2000;
 // Aviso de regra que chega antes de a requisição terminar fica esperando a linha por este tempo.
@@ -23,7 +24,25 @@ let proximoId = 1;
 let avisosPendentes = []; // {url, regras, quando}
 let selecionada = null;
 let filtro = '';
+let filtroTipo = '';
 let agendado = false;
+
+// Preferências do painel (linguagem do código, modo da resposta, largura da lista) ficam neste navegador.
+function lerPreferencia(chave, padrao) {
+  try {
+    const v = localStorage.getItem('frr.painel.' + chave);
+    return v == null ? padrao : v;
+  } catch (e) {
+    return padrao;
+  }
+}
+function gravarPreferencia(chave, valor) {
+  try {
+    localStorage.setItem('frr.painel.' + chave, valor);
+  } catch (e) {
+    /* sem armazenamento: só não lembra */
+  }
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -98,6 +117,7 @@ browser.devtools.network.onRequestFinished.addListener((entry) => {
     tamanho: content.size != null ? content.size : res.bodySize,
     tempo: entry.time,
     corpoEnviado: req.postData && req.postData.text,
+    tipoRecurso: Conv.getResourceType(entry),
     entry,
     regras: consumirAvisos(req.url),
   });
@@ -116,6 +136,9 @@ porta.onMessage.addListener((msg) => {
   if (msg.bloqueada) {
     adicionar({
       metodo: msg.method || '', url: msg.url, status: 'bloqueada', tipo: msg.tipo || '', mime: '', bloqueada: true,
+      tipoRecurso: Conv.getResourceType(null, msg.tipo),
+      // Sem HAR (a requisição nunca saiu): o código sai só com o método e a URL.
+      entry: { request: { method: msg.method || 'GET', url: msg.url, headers: [] }, response: { status: 0, content: {} } },
       regras: msg.regras.slice(),
     });
     return;
@@ -136,6 +159,7 @@ function limpar() {
   avisosPendentes = [];
   selecionada = null;
   fecharMenu();
+  fecharDetalhes();
   agendarRender();
 }
 
@@ -158,7 +182,7 @@ function celula(texto, classe, titulo) {
 
 function render() {
   const corpo = $('linhas');
-  const visiveis = filtro ? linhas.filter((l) => l.url.toLowerCase().includes(filtro)) : linhas;
+  const visiveis = linhas.filter((l) => (!filtro || l.url.toLowerCase().includes(filtro)) && (!filtroTipo || l.tipoRecurso === filtroTipo));
   const frag = document.createDocumentFragment();
   for (const l of visiveis) {
     const tr = document.createElement('tr');
@@ -185,7 +209,7 @@ function render() {
   }
   corpo.replaceChildren(frag);
   $('vazio').hidden = linhas.length > 0;
-  $('conta').textContent = filtro ? `${visiveis.length} de ${linhas.length}` : `${linhas.length} requisições`;
+  $('conta').textContent = filtro || filtroTipo ? `${visiveis.length} de ${linhas.length}` : `${linhas.length} requisições`;
 }
 
 $('filtro').addEventListener('input', (e) => {
@@ -366,8 +390,10 @@ function linhaDoEvento(e) {
 
 $('linhas').addEventListener('click', (e) => {
   const l = linhaDoEvento(e);
-  selecionada = l ? l.id : null;
+  if (!l) return;
+  selecionada = l.id;
   agendarRender();
+  mostrarDetalhes(l);
 });
 
 $('linhas').addEventListener('contextmenu', (e) => {
@@ -392,5 +418,239 @@ document.addEventListener('keydown', (e) => {
   botoes[j].focus();
 });
 window.addEventListener('blur', fecharMenu);
+
+$('tipos').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-tipo]');
+  if (!b) return;
+  filtroTipo = b.dataset.tipo;
+  for (const x of $('tipos').querySelectorAll('button')) x.classList.toggle('ativo', x === b);
+  agendarRender();
+});
+
+// ---------- detalhes: código (do request2code) e resposta ----------
+let linhaDetalhe = null;
+let linguagem = lerPreferencia('linguagem', 'python');
+if (!Conv.converters[linguagem]) linguagem = 'python';
+let modoResposta = lerPreferencia('modo', 'formatado');
+let respostaTexto = '';
+let respostaJson; // undefined = não é JSON
+
+for (const [chave, c] of Object.entries(Conv.converters)) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.linguagem = chave;
+  b.textContent = c.label;
+  $('linguagens').append(b);
+}
+
+function marcarAtivo(caixa, atributo, valor) {
+  for (const b of caixa.querySelectorAll('button')) b.classList.toggle('ativo', b.dataset[atributo] === valor);
+}
+
+function mostrarAba(nome) {
+  for (const b of document.querySelectorAll('.abas [data-aba]')) b.classList.toggle('ativa', b.dataset.aba === nome);
+  $('aba-codigo').hidden = nome !== 'codigo';
+  $('aba-resposta').hidden = nome !== 'resposta';
+}
+
+function mostrarDetalhes(linha) {
+  linhaDetalhe = linha;
+  $('detalhes').hidden = false;
+  $('divisor').hidden = false;
+  $('principal').classList.add('com-detalhes');
+  const largura = Number(lerPreferencia('largura', 0));
+  if (largura) $('lista').style.width = `${largura}px`;
+  $('urlDetalhe').textContent = linha.url;
+  $('urlDetalhe').title = linha.url;
+  renderCodigo();
+  carregarResposta(linha);
+}
+
+function fecharDetalhes() {
+  linhaDetalhe = null;
+  $('detalhes').hidden = true;
+  $('divisor').hidden = true;
+  $('principal').classList.remove('com-detalhes');
+  $('lista').style.width = '';
+}
+
+function renderCodigo() {
+  marcarAtivo($('linguagens'), 'linguagem', linguagem);
+  if (!linhaDetalhe) return;
+  const { convert, highlight } = Conv.converters[linguagem];
+  const codigo = convert(linhaDetalhe.entry);
+  $('codigo').dataset.cru = codigo;
+  // O realce devolve HTML com tudo escapado; vira nós pelo DOMParser, sem innerHTML.
+  const doc = new DOMParser().parseFromString(`<pre>${highlight(codigo)}</pre>`, 'text/html');
+  $('codigo').replaceChildren(...doc.body.firstChild.childNodes);
+}
+
+function classeStatus(status) {
+  const n = Number(status);
+  if (n >= 200 && n < 300) return 'ok';
+  if (n >= 300 && n < 400) return 'redir';
+  return 'erro';
+}
+
+async function carregarResposta(linha) {
+  const status = $('statusResposta');
+  status.replaceChildren();
+  const selo = document.createElement('span');
+  selo.className = 'status-selo ' + (linha.bloqueada ? 'erro' : classeStatus(linha.status));
+  selo.textContent = linha.status || '—';
+  status.append(selo);
+  if (linha.mime) {
+    const mime = document.createElement('span');
+    mime.className = 'mime';
+    mime.textContent = linha.mime;
+    status.append(mime);
+  }
+  respostaJson = undefined;
+  if (linha.bloqueada) {
+    respostaTexto = `(bloqueada pela regra ${linha.regras.map((r) => r.name).join(', ')}: não houve resposta)`;
+    aplicarModo();
+    return;
+  }
+  respostaTexto = 'Carregando…';
+  aplicarModo();
+  let texto = '';
+  try {
+    const r = await linha.entry.getContent();
+    texto = Array.isArray(r) ? r[0] : r;
+    const codificacao = Array.isArray(r) ? r[1] : undefined;
+    if (codificacao === 'base64' && texto) texto = atob(texto);
+  } catch (e) {
+    texto = '';
+  }
+  if (linhaDetalhe !== linha) return; // trocou de requisição enquanto carregava
+  respostaTexto = texto == null || texto === '' ? '(sem conteúdo)' : String(texto);
+  if (texto && (/json/i.test(linha.mime) || /^\s*[[{]/.test(texto))) {
+    try {
+      respostaJson = JSON.parse(texto);
+    } catch (e) {
+      respostaJson = undefined;
+    }
+  }
+  aplicarModo();
+}
+
+function noDaArvore(valor, chave) {
+  const linha = document.createElement('div');
+  const prefixo = [];
+  if (chave !== null) {
+    const k = document.createElement('span');
+    k.className = 'jt-key';
+    k.textContent = JSON.stringify(String(chave));
+    prefixo.push(k, document.createTextNode(': '));
+  }
+  if (valor === null || typeof valor !== 'object') {
+    const v = document.createElement('span');
+    v.className = valor === null ? 'jt-null' : typeof valor === 'boolean' ? 'jt-bool' : typeof valor === 'number' ? 'jt-num' : 'jt-str';
+    v.textContent = typeof valor === 'string' ? JSON.stringify(valor) : String(valor);
+    linha.append(...prefixo, v);
+    return linha;
+  }
+  const lista = Array.isArray(valor);
+  const itens = lista ? valor.map((v, i) => [i, v]) : Object.entries(valor);
+  const [abre, fecha] = lista ? ['[', ']'] : ['{', '}'];
+  if (!itens.length) {
+    linha.append(...prefixo, document.createTextNode(abre + fecha));
+    return linha;
+  }
+  const seta = document.createElement('span');
+  seta.className = 'jt-toggle';
+  seta.textContent = '▾';
+  const resumo = document.createElement('span');
+  resumo.className = 'jt-summary';
+  resumo.textContent = `${itens.length} ${lista ? 'itens' : 'chaves'}`;
+  resumo.hidden = true;
+  const filhos = document.createElement('div');
+  filhos.className = 'jt-children';
+  for (const [k, v] of itens) filhos.append(noDaArvore(v, lista ? null : k));
+  const fim = document.createElement('div');
+  fim.textContent = fecha;
+  seta.addEventListener('click', () => {
+    const abrir = filhos.hidden;
+    filhos.hidden = !abrir;
+    fim.hidden = !abrir;
+    resumo.hidden = abrir;
+    seta.textContent = abrir ? '▾' : '▸';
+  });
+  const cabeca = document.createElement('div');
+  cabeca.append(seta, ...prefixo, document.createTextNode(abre), resumo);
+  linha.append(cabeca, filhos, fim);
+  return linha;
+}
+
+function aplicarModo() {
+  marcarAtivo($('modos'), 'modo', modoResposta);
+  const texto = $('respostaTexto');
+  const arvore = $('respostaArvore');
+  if (modoResposta === 'arvore') {
+    texto.hidden = true;
+    arvore.hidden = false;
+    if (respostaJson !== undefined) arvore.replaceChildren(noDaArvore(respostaJson, null));
+    else arvore.textContent = '(não é JSON: use Formatado ou Raw)';
+    return;
+  }
+  arvore.hidden = true;
+  texto.hidden = false;
+  texto.textContent = modoResposta === 'formatado' && respostaJson !== undefined ? JSON.stringify(respostaJson, null, 2) : respostaTexto;
+}
+
+async function copiar(texto, botao) {
+  if (!texto) return;
+  await navigator.clipboard.writeText(texto);
+  const antes = botao.textContent;
+  botao.textContent = '✓ Copiado';
+  setTimeout(() => { botao.textContent = antes; }, 1500);
+}
+
+document.querySelector('.abas').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-aba]');
+  if (b) mostrarAba(b.dataset.aba);
+});
+$('fecharDetalhes').addEventListener('click', () => {
+  fecharDetalhes();
+  selecionada = null;
+  agendarRender();
+});
+$('linguagens').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-linguagem]');
+  if (!b) return;
+  linguagem = b.dataset.linguagem;
+  gravarPreferencia('linguagem', linguagem);
+  renderCodigo();
+});
+$('modos').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-modo]');
+  if (!b) return;
+  modoResposta = b.dataset.modo;
+  gravarPreferencia('modo', modoResposta);
+  aplicarModo();
+});
+$('copiarCodigo').addEventListener('click', (e) => copiar($('codigo').dataset.cru, e.currentTarget));
+$('copiarResposta').addEventListener('click', (e) => copiar(
+  modoResposta !== 'raw' && respostaJson !== undefined ? JSON.stringify(respostaJson, null, 2) : respostaTexto, e.currentTarget,
+));
+
+// Divisor entre a lista e os detalhes.
+$('divisor').addEventListener('mousedown', (e) => {
+  e.preventDefault();
+  $('divisor').classList.add('arrastando');
+  const caixa = $('principal').getBoundingClientRect();
+  const mover = (ev) => {
+    const largura = Math.max(160, Math.min(ev.clientX - caixa.left, caixa.width - 220));
+    $('lista').style.width = `${largura}px`;
+  };
+  const soltar = () => {
+    $('divisor').classList.remove('arrastando');
+    gravarPreferencia('largura', parseInt($('lista').style.width, 10) || 0);
+    window.removeEventListener('mousemove', mover);
+    window.removeEventListener('mouseup', soltar);
+  };
+  window.addEventListener('mousemove', mover);
+  window.addEventListener('mouseup', soltar);
+});
 
 render();
