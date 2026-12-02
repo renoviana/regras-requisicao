@@ -1,5 +1,5 @@
 /*
- * Painel "Regras" do DevTools.
+ * Painel "Regras" do DevTools (Firefox e Chrome).
  *
  * - Lista as requisições da aba inspecionada (devtools.network.onRequestFinished), como a aba Network: limpa ao
  *   navegar, a não ser com "Preservar ao navegar".
@@ -128,10 +128,17 @@ browser.devtools.network.onNavigated.addListener(() => {
   limpar();
 });
 
-// Avisos do background: regras que agiram nesta aba.
-const porta = browser.runtime.connect({ name: 'frr-devtools' });
-porta.postMessage({ type: 'inspecionar', tabId });
-porta.onMessage.addListener((msg) => {
+// Avisos do background: regras que agiram nesta aba. No Chrome o service worker dorme quando fica parado e a porta
+// cai; o painel reconecta, o que o acorda de novo.
+function conectar() {
+  const porta = browser.runtime.connect({ name: 'frr-devtools' });
+  porta.postMessage({ type: 'inspecionar', tabId });
+  porta.onMessage.addListener(receberAviso);
+  if (porta.onDisconnect) porta.onDisconnect.addListener(() => setTimeout(conectar, 500));
+}
+conectar();
+
+function receberAviso(msg) {
   if (!msg || msg.type !== 'regra-agiu') return;
   if (msg.bloqueada) {
     adicionar({
@@ -151,7 +158,7 @@ porta.onMessage.addListener((msg) => {
     return;
   }
   avisosPendentes.push({ url: msg.url, regras: msg.regras, quando: Date.now() });
-});
+}
 
 // ---------- tela ----------
 function limpar() {
@@ -199,8 +206,9 @@ function render() {
     regras.className = 'c-regras';
     for (const r of l.regras) {
       const selo = document.createElement('span');
-      selo.className = 'selo ' + r.type;
+      selo.className = 'selo ' + r.type + (r.prevista ? ' prevista' : '');
       selo.textContent = r.name;
+      if (r.prevista) selo.title = 'Prevista: o Chrome não confirma qual regra agiu, só os bloqueios';
       regras.append(selo);
     }
     regras.title = l.regras.map((r) => r.name).join(', ');
@@ -267,13 +275,23 @@ async function abrirNoEditor(rule) {
   else avisar('Não consegui abrir o editor.');
 }
 
+/**
+ * [conteúdo, codificação] de uma entrada do HAR. No Firefox o getContent devolve uma Promise com o par; no Chrome ele
+ * só chama o callback (content, encoding).
+ */
+function lerConteudo(entry) {
+  return new Promise((resolve, reject) => {
+    const r = entry.getContent((content, encoding) => resolve([content, encoding]));
+    if (r && typeof r.then === 'function') r.then((v) => resolve(Array.isArray(v) ? v : [v]), reject);
+  });
+}
+
 /** Corpo da resposta como texto, com JSON formatado. */
 async function corpoDaResposta(linha) {
   if (!linha.entry || !linha.entry.getContent) return '';
   let content;
   try {
-    const r = await linha.entry.getContent();
-    content = Array.isArray(r) ? r[0] : r;
+    [content] = await lerConteudo(linha.entry);
   } catch (e) {
     return '';
   }
@@ -515,9 +533,8 @@ async function carregarResposta(linha) {
   aplicarModo();
   let texto = '';
   try {
-    const r = await linha.entry.getContent();
-    texto = Array.isArray(r) ? r[0] : r;
-    const codificacao = Array.isArray(r) ? r[1] : undefined;
+    let codificacao;
+    [texto, codificacao] = await lerConteudo(linha.entry);
     if (codificacao === 'base64' && texto) texto = atob(texto);
   } catch (e) {
     texto = '';

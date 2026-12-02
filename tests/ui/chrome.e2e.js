@@ -89,6 +89,54 @@ const rule = (id, type, conditions, extra) => Object.assign({
   const toast = await page.evaluate(() => [...document.querySelectorAll('div')].some((d) => d.style.position === 'fixed'));
   confere('aviso de bloqueio aparece na página', toast);
 
+  // Painel do DevTools: o manifest o registra, e o background responde à porta e aos pedidos do painel.
+  const extId = new URL(sw.url()).host;
+  const manifestDist = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
+  const devtoolsHtml = fs.readFileSync(path.join(EXT, 'src/devtools/devtools.html'), 'utf8');
+  confere('manifest registra o painel, com o shim', manifestDist.devtools_page === 'src/devtools/devtools.html'
+    && fs.existsSync(path.join(EXT, 'src/devtools/panel.js')) && devtoolsHtml.includes('../chrome/shim.js'));
+  const painel = await ctx.newPage();
+  painel.on('pageerror', (e) => errors.push('painel: ' + e.message));
+  await painel.goto(`chrome-extension://${extId}/src/popup/popup.html`);
+  const tabIdPagina = await painel.evaluate(async (u) => (await chrome.tabs.query({})).find((t) => t.url === u).id, `${A}/page`);
+  await painel.evaluate((tabId) => {
+    window.__avisos = [];
+    const porta = chrome.runtime.connect({ name: 'frr-devtools' });
+    porta.onMessage.addListener((m) => window.__avisos.push(m));
+    porta.postMessage({ type: 'inspecionar', tabId });
+  }, tabIdPagina);
+  await painel.waitForTimeout(200);
+  await page.goto(`${A}/page`);
+  await page.evaluate(() => fetch('/echo?q=1'));
+  await page.waitForTimeout(500);
+  const avisos = await painel.evaluate(() => window.__avisos);
+  const bloqueio = avisos.find((m) => m.bloqueada && m.url.includes('/ads/'));
+  confere('painel recebe o bloqueio confirmado', !!bloqueio && bloqueio.regras[0].id === 'bloquear-ads' && !bloqueio.regras[0].prevista);
+  const previstas = avisos.filter((m) => m.url.includes('/echo?q=1')).flatMap((m) => m.regras.map((r) => r.id));
+  confere('painel recebe as regras previstas', previstas.includes('query') && previstas.includes('headers')
+    && avisos.filter((m) => !m.bloqueada).every((m) => m.regras.every((r) => r.prevista)), JSON.stringify(previstas));
+
+  const criada = await painel.evaluate(async () => {
+    const r = await chrome.runtime.sendMessage({ type: 'frr-criar-regra', rule: {
+      id: 'do-painel', type: 'cancel', name: 'do painel', enabled: false, conditions: [], match: 'any', exclusions: [],
+      filters: { resourceTypes: [], methods: [] },
+    } });
+    const { rules: atual } = await chrome.storage.local.get('rules');
+    return r.ok && atual.some((x) => x.id === 'do-painel');
+  });
+  confere('painel cria regra', criada);
+  const novaAba = ctx.waitForEvent('page');
+  const resp = await painel.evaluate(() => chrome.runtime.sendMessage({
+    type: 'frr-abrir-rascunho', rule: { type: 'redirect', name: 'Rascunho do painel', destination: 'https://x.com/' },
+  }));
+  const opcoesRascunho = await novaAba;
+  await opcoesRascunho.waitForLoadState();
+  await opcoesRascunho.waitForTimeout(400);
+  const nomeRascunho = await opcoesRascunho.inputValue('#editor .title-row input[type=text]');
+  confere('rascunho do painel abre nas opções', resp.ok && opcoesRascunho.url().includes('options.html') && nomeRascunho === 'Rascunho do painel', nomeRascunho);
+  await opcoesRascunho.close();
+  await painel.close();
+
   const echo = await page.evaluate(async () => (await fetch('/echo?q=1')).json());
   confere('query param adicionado', echo.url.includes('debug=1'), echo.url);
   confere('header de requisição definido', echo.headers['x-teste'] === 'ok');
@@ -129,7 +177,6 @@ const rule = (id, type, conditions, extra) => Object.assign({
   confere('regra desligada deixa de bloquear', await page.evaluate(() => window.__ads) === 1);
 
   // Inserir scripts: precisa do interruptor "Permitir scripts do usuário" (ligado pela tela de extensões).
-  const extId = new URL(sw.url()).host;
   const st0 = (await sw.evaluate(() => chrome.storage.local.get('chromeStatus'))).chromeStatus;
   confere('sem o interruptor, status userScripts=false', st0.userScripts === false);
   const ext = await ctx.newPage();

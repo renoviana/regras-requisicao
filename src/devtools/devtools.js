@@ -1,3 +1,4 @@
-/* Registra a aba "Regras" no DevTools. A lógica fica em panel.js. */
+/* Registra a aba "Regras" no DevTools. A lógica fica em panel.js. O Chrome (MV3) não mostra SVG ali: usa o PNG. */
 'use strict';
-browser.devtools.panels.create('Regras', '/icons/icon.svg', '/src/devtools/panel.html');
+const icone = browser.runtime.getManifest().manifest_version === 3 ? '/icons/icon-32.png' : '/icons/icon.svg';
+browser.devtools.panels.create('Regras', icone, '/src/devtools/panel.html');

@@ -38,6 +38,7 @@ leva primeiro o painel atual ao Chrome e depois põe os cookies nos dois.
 
 **Arquivos alterados:**
 - `manifest.json`, `src/chrome/manifest.json`: permissão `cookies`; no Chrome também `devtools_page`; `version` 0.6.0
+  no commit 1 e 0.7.0 no commit 2
 - `src/background/background.js`, `src/chrome/background.js`: porta `frr-devtools`, rascunho e mensagens de cookies
 - `src/devtools/devtools.js` (nome da aba), `panel.html`, `panel.css`, `panel.js`
 - `scripts/build-chrome.js`: copiar `src/devtools` e pôr o `shim.js` no `devtools.html` e no `panel.html`
@@ -57,9 +58,9 @@ leva primeiro o painel atual ao Chrome e depois põe os cookies nos dois.
   cada requisição.
   - Bloqueios: já são detectados pelo `webRequest.onErrorOccurred` (`ERR_BLOCKED_BY_CLIENT`) e conferidos com o
     motor, como no aviso; vão também para a porta do painel.
-  - Demais regras de DNR: o background avalia a requisição com o `engine.js` no `webRequest.onCompleted` (sem
-    bloquear) e manda as que casam, marcadas como "prevista". Regras do hook (corpo, resposta, atraso) mandam o aviso
-    pela ponte.
+  - Demais regras: o background avalia a requisição com o `engine.js` em listeners do `webRequest` que só observam
+    (`onBeforeRequest`, `onSendHeaders`, `onResponseStarted`) e manda as que casam, marcadas como "prevista" (inclui
+    as do hook: corpo, resposta e atraso).
   - A diferença fica no README, na seção "Versão do Chrome".
 - **Service worker:** a porta aberta mantém o worker vivo enquanto o painel está aberto; ao reconectar, o painel pede
   de novo o estado (`inspecionar`), como já faz ao abrir.
@@ -193,13 +194,13 @@ cookies.onChanged ─▶ background ─▶ porta frr-devtools (abas com o painel
 
 ## 7. Checklist
 
-- [ ] **Commit 1, painel no Chrome:** manifest, build, porta e rascunho no background, coluna Regras, README, testes
+- [x] **Commit 1, painel no Chrome:** manifest, build, porta e rascunho no background, coluna Regras, README, testes
 - [ ] **Commit 2, cookies:**
   - painel renomeado para Ferramentas (aba, título, README, `CLAUDE.md`);
   - `src/common/cookies.js` e testes;
   - mensagens de cookies e `onChanged` nos dois backgrounds;
   - visão Cookies, aba Cookies nos detalhes e item no menu de contexto;
-  - permissão `cookies` nos dois manifests; `version` 0.6.0;
+  - permissão `cookies` nos dois manifests; `version` 0.7.0;
   - README, `PRIVACY.md`, guia da loja e `CLAUDE.md` (painel sai das pendências).
 - [ ] Conferência manual no Firefox e no Chrome
 - [ ] `npm test` e `npm run lint` passando

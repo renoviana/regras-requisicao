@@ -76,6 +76,10 @@ O Chrome não decide cada requisição em JS, então `src/chrome/` substitui o b
 - O build concatena `core.js` + `hook.js` em `hook.bundle.js` (o Chrome injeta um arquivo uma vez só por frame) e copia
   a `version` do `manifest.json` raiz para o manifest do Chrome.
 - Inserir scripts e `navigator.userAgent` usam a API `userScripts`. Sincronização ainda não existe no Chrome.
+- O painel do DevTools é o mesmo nos dois. No Chrome, `src/chrome/background.js` atende a porta `frr-devtools` e os
+  pedidos do painel; como o DNR não diz qual regra agiu, só os bloqueios (pelo `onErrorOccurred`) são confirmados e
+  as demais regras vão com `prevista: true`. O `getContent` do HAR no Chrome só tem callback (`lerConteudo` no
+  `panel.js` trata os dois).
 
 ### Regra: toda melhoria vale para as duas extensões
 
@@ -87,8 +91,7 @@ Quando a API do Chrome não permite fazer igual, faça o mais próximo possível
 "Versão do Chrome") e, para regras, nos avisos do `compile.js`. Não deixe uma versão sem a funcionalidade sem
 perguntar antes.
 
-Pendências antigas dessa regra (hoje só no Firefox): o painel do DevTools (`src/devtools/`, que o build do Chrome não
-copia) e a sincronização (`src/background/sync.js`).
+Pendência antiga dessa regra (hoje só no Firefox): a sincronização (`src/background/sync.js`).
 
 ### Sincronização (Firefox)
 

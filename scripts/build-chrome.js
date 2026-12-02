@@ -16,6 +16,7 @@ const COPY = [
   'src/common',
   'src/popup',
   'src/options',
+  'src/devtools',
   'src/content/toast.js',
   'src/chrome/background.js',
   'src/chrome/bridge.js',
@@ -45,6 +46,13 @@ function patch(rel, extra) {
   fs.writeFileSync(file, html.replace(TYPES_TAG, '<script src="../chrome/shim.js"></script>\n  ' + extra + TYPES_TAG));
 }
 patch('src/popup/popup.html', '');
+patch('src/devtools/panel.html', '');
+// O devtools.html não carrega o types.js: o shim entra antes do devtools.js.
+const DEVTOOLS = path.join(OUT, 'src/devtools/devtools.html');
+const DEVTOOLS_TAG = '<script src="devtools.js"></script>';
+const devtoolsHtml = fs.readFileSync(DEVTOOLS, 'utf8');
+if (!devtoolsHtml.includes(DEVTOOLS_TAG)) throw new Error('src/devtools/devtools.html: não achei a tag do devtools.js');
+fs.writeFileSync(DEVTOOLS, devtoolsHtml.replace(DEVTOOLS_TAG, '<script src="../chrome/shim.js"></script>\n  ' + DEVTOOLS_TAG));
 patch('src/options/options.html', '<script src="../chrome/compile.js"></script>\n  ');
 
 // O Chrome injeta um mesmo arquivo uma vez só por frame, mesmo em entradas com mundos diferentes:

@@ -4,6 +4,7 @@
  * - Acompanha a URL de cada aba e recompila quando uma regra depende da página.
  * - Registra os userScripts (inserir scripts e navigator.userAgent) quando a opção está ligada.
  * - Detecta bloqueios (net::ERR_BLOCKED_BY_CLIENT) e manda o aviso para a aba.
+ * - Atende o painel "Regras" do DevTools: regras que agiram em cada requisição e rascunhos para o editor.
  */
 'use strict';
 
@@ -192,13 +193,83 @@ function flushBlocks(tabId) {
 }
 
 chrome.webRequest.onErrorOccurred.addListener((d) => {
-  if (d.error !== 'net::ERR_BLOCKED_BY_CLIENT' || d.tabId < 0 || d.type === 'main_frame') return;
+  if (d.error !== 'net::ERR_BLOCKED_BY_CLIENT' || d.tabId < 0) return;
   ready.then(() => {
     // O erro também aparece para bloqueios de outras extensões: só avisa se foi uma regra nossa.
-    const r = E.evaluateRequest(activeRules(), { url: d.url, type: d.type, method: d.method, documentUrl: tabUrls.get(d.tabId) });
-    if (r.cancel && r.blockedBy.notify !== false) queueBlock(d.tabId, d.url, r.blockedBy);
+    const r = E.evaluateRequest(activeRules(), detalhes(d));
+    if (!r.cancel) return;
+    avisarDevtools(d, 'requisicao', r.aplicadas, { bloqueada: true });
+    if (d.type !== 'main_frame' && r.blockedBy.notify !== false) queueBlock(d.tabId, d.url, r.blockedBy);
   });
 }, { urls: ['<all_urls>'] });
+
+// ---------- painel "Regras" do DevTools (src/devtools/panel.js) ----------
+// Como no Firefox, cada painel aberto conecta uma porta com a aba que inspeciona. O DNR não conta ao JS qual regra
+// agiu: os bloqueios são confirmados pelo erro acima; as demais regras o motor prevê com os mesmos dados e vão
+// marcadas como "prevista". Os listeners abaixo só observam (não bloqueiam) e só trabalham com painel aberto.
+const devtoolsPorts = new Map(); // tabId -> Set(port)
+
+function detalhes(d) {
+  return { url: d.url, type: d.type, method: d.method, documentUrl: tabUrls.get(d.tabId), requestHeaders: d.requestHeaders, responseHeaders: d.responseHeaders };
+}
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'frr-devtools') return;
+  let tabId = null;
+  port.onMessage.addListener((msg) => {
+    if (!msg || msg.type !== 'inspecionar' || !Number.isInteger(msg.tabId)) return;
+    tabId = msg.tabId;
+    if (!devtoolsPorts.has(tabId)) devtoolsPorts.set(tabId, new Set());
+    devtoolsPorts.get(tabId).add(port);
+  });
+  port.onDisconnect.addListener(() => {
+    const set = devtoolsPorts.get(tabId);
+    if (!set) return;
+    set.delete(port);
+    if (!set.size) devtoolsPorts.delete(tabId);
+  });
+});
+
+function avisarDevtools(d, fase, aplicadas, extra) {
+  const set = devtoolsPorts.get(d.tabId);
+  if (!set || !aplicadas || !aplicadas.length) return;
+  const regras = extra && extra.bloqueada ? aplicadas : aplicadas.map((r) => Object.assign({}, r, { prevista: true }));
+  const msg = Object.assign({
+    type: 'regra-agiu', fase, url: d.url, method: d.method, tipo: d.type, quando: Date.now(), regras,
+  }, extra);
+  for (const port of set) {
+    try {
+      port.postMessage(msg);
+    } catch (e) {
+      /* painel fechou no meio */
+    }
+  }
+}
+
+function observar(evento, fase, avaliar, extraInfo) {
+  chrome.webRequest[evento].addListener((d) => {
+    if (!devtoolsPorts.has(d.tabId)) return;
+    ready.then(() => {
+      const rules = activeRules();
+      if (rules.length) avisarDevtools(d, fase, avaliar(rules, detalhes(d)));
+    });
+  }, { urls: ['<all_urls>'] }, extraInfo);
+}
+
+observar('onBeforeRequest', 'requisicao', (rules, det) => {
+  const r = E.evaluateRequest(rules, det);
+  return r.cancel ? null : r.aplicadas; // bloqueio vem confirmado pelo onErrorOccurred
+});
+observar('onSendHeaders', 'headers-requisicao', (rules, det) => {
+  const aplicadas = [];
+  E.evaluateRequestHeaders(rules, det, aplicadas);
+  return aplicadas;
+}, ['requestHeaders']);
+observar('onResponseStarted', 'headers-resposta', (rules, det) => {
+  const aplicadas = [];
+  E.evaluateResponseHeaders(rules, det, aplicadas);
+  return aplicadas;
+}, ['responseHeaders']);
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return undefined;
@@ -209,6 +280,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     pendingBlocks.delete(tabId);
     sendResponse({ items });
     return undefined;
+  }
+  // Pedidos do painel: criar a regra direto (bloquear) ou abrir um rascunho no editor das opções.
+  if (msg.type === 'frr-criar-regra' && msg.rule && msg.rule.type) {
+    chrome.storage.local.get({ rules: [] })
+      .then(({ rules }) => chrome.storage.local.set({ rules: rules.concat([msg.rule]) }))
+      .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+    return true;
+  }
+  if (msg.type === 'frr-abrir-rascunho' && msg.rule && msg.rule.type) {
+    chrome.storage.local.set({ ruleDraft: msg.rule })
+      .then(() => chrome.runtime.openOptionsPage())
+      .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+    return true;
   }
   if (msg.type === 'frr-resync') {
     // A página de opções pede ao abrir: a opção "Permitir scripts do usuário" não gera evento.

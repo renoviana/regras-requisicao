@@ -10,7 +10,7 @@ const OPCOES = 'file://' + path.join(__dirname, '../../src/options/options.html'
 
 const SHIM_PAINEL = `
   window.__msgs = []; window.__postados = [];
-  const reqs = [], navs = [], porta = [];
+  const reqs = [], navs = [], porta = [], quedas = [];
   window.browser = {
     devtools: {
       inspectedWindow: { tabId: 7 },
@@ -18,13 +18,18 @@ const SHIM_PAINEL = `
       network: { onRequestFinished: { addListener: (f) => reqs.push(f) }, onNavigated: { addListener: (f) => navs.push(f) } },
     },
     runtime: {
-      connect: () => ({ postMessage: (m) => window.__postados.push(m), onMessage: { addListener: (f) => porta.push(f) } }),
+      connect: () => ({
+        postMessage: (m) => window.__postados.push(m),
+        onMessage: { addListener: (f) => porta.push(f) },
+        onDisconnect: { addListener: (f) => quedas.push(f) },
+      }),
       sendMessage: async (m) => { window.__msgs.push(m); return { ok: true }; },
     },
   };
   window.__req = (e) => reqs.forEach((f) => f(e));
   window.__nav = () => navs.forEach((f) => f('https://site.com/'));
   window.__aviso = (m) => porta.forEach((f) => f(m));
+  window.__derrubar = () => quedas.splice(0).forEach((f) => f());
   window.__entrada = (method, url, status, mime, corpo, enviado) => ({
     request: {
       method, url, postData: enviado ? { text: enviado } : undefined,
@@ -176,6 +181,28 @@ const SHIM_PAINEL = `
   await p.evaluate(() => window.__nav());
   await p.waitForTimeout(50);
   confere('navegar limpa a lista', (await p.$$('#linhas tr')).length === 0 && await p.isVisible('#vazio'));
+
+  // Chrome: getContent só com callback, regra prevista (selo próprio) e porta que cai quando o service worker dorme.
+  await p.evaluate(() => {
+    window.__aviso({ type: 'regra-agiu', url: 'https://site.com/cr', regras: [{ id: 'h1', name: 'Header X', type: 'headers', prevista: true }] });
+    const e = window.__entrada('GET', 'https://site.com/cr', 200, 'application/json', '');
+    e.getContent = (cb) => { setTimeout(() => cb('{"cb":1}', ''), 0); };
+    window.__req(e);
+  });
+  await p.waitForTimeout(50);
+  const selo = await p.$('#linhas tr:nth-child(1) .selo.prevista');
+  confere('regra prevista com selo próprio', !!selo && (await selo.getAttribute('title')).includes('Prevista'));
+  await p.click('#linhas tr:nth-child(1) td.c-url');
+  await p.click('.abas button:has-text("Resposta")');
+  await p.click('#modos button:has-text("Raw")');
+  await p.waitForTimeout(100);
+  confere('getContent com callback (Chrome)', (await p.textContent('#respostaTexto')) === '{"cb":1}', await p.textContent('#respostaTexto'));
+  await p.click('#fecharDetalhes');
+  await p.evaluate(() => window.__derrubar());
+  await p.waitForTimeout(700);
+  const postados = await p.evaluate(() => window.__postados);
+  confere('porta reconecta quando cai', postados.length === 2 && postados[1].tabId === 7);
+  await p.evaluate(() => window.__nav());
   if (process.env.SHOT) {
     await p.evaluate(() => {
       window.__aviso({ type: 'regra-agiu', bloqueada: true, url: 'https://securepubads.doubleclick.net/gampad/ads?iu=/123', method: 'GET', tipo: 'script', regras: [{ id: 'b1', name: 'Bloquear anúncios', type: 'cancel' }] });
