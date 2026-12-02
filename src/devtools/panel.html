@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Regras</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <div class="barra">
+    <input type="text" id="filtro" placeholder="Filtrar URL" spellcheck="false">
+    <label class="opcao"><input type="checkbox" id="preservar"> Preservar ao navegar</label>
+    <button id="limpar" title="Limpar a lista">Limpar</button>
+    <span class="conta" id="conta"></span>
+  </div>
+  <div class="tabela-caixa">
+    <table>
+      <thead>
+        <tr><th class="c-metodo">Método</th><th class="c-status">Status</th><th class="c-tipo">Tipo</th><th class="c-url">URL</th><th class="c-regras">Regras</th><th class="c-tamanho">Tamanho</th><th class="c-tempo">Tempo</th></tr>
+      </thead>
+      <tbody id="linhas"></tbody>
+    </table>
+    <p class="vazio" id="vazio">Recarregue a página para ver as requisições. Clique com o botão direito numa requisição para criar uma regra a partir dela.</p>
+  </div>
+  <div class="menu" id="menu" role="menu" hidden></div>
+  <div class="aviso" id="aviso" role="status" hidden></div>
+
+  <script src="../common/types.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

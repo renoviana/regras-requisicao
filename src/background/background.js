@@ -171,6 +171,61 @@ function attachResponseFilter(requestId, rule) {
   filter.onerror = () => console.warn('[regras] filtro de resposta:', filter.error);
 }
 
+// ---------- painel "Regras" do DevTools (src/devtools/panel.js) ----------
+// Cada painel aberto conecta uma porta com o id da aba que ele inspeciona. O background só avisa as regras que
+// agiram numa aba com painel aberto, então sem DevTools não há custo nenhum. Requisição bloqueada não chega ao HAR do
+// DevTools: é por aqui que o painel a mostra.
+const devtoolsPorts = new Map(); // tabId -> Set(port)
+
+browser.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'frr-devtools') return;
+  let tabId = null;
+  port.onMessage.addListener((msg) => {
+    if (!msg || msg.type !== 'inspecionar' || !Number.isInteger(msg.tabId)) return;
+    tabId = msg.tabId;
+    if (!devtoolsPorts.has(tabId)) devtoolsPorts.set(tabId, new Set());
+    devtoolsPorts.get(tabId).add(port);
+  });
+  port.onDisconnect.addListener(() => {
+    const set = devtoolsPorts.get(tabId);
+    if (!set) return;
+    set.delete(port);
+    if (!set.size) devtoolsPorts.delete(tabId);
+  });
+});
+
+function avisarDevtools(details, fase, aplicadas, extra) {
+  const set = devtoolsPorts.get(details.tabId);
+  if (!set || !aplicadas || !aplicadas.length) return;
+  const msg = Object.assign({
+    type: 'regra-agiu', fase, url: details.url, method: details.method, tipo: details.type, quando: Date.now(), regras: aplicadas,
+  }, extra);
+  for (const port of set) {
+    try {
+      port.postMessage(msg);
+    } catch (e) {
+      /* painel fechou no meio */
+    }
+  }
+}
+
+// Pedidos do painel: criar a regra direto (bloquear) ou abrir um rascunho no editor das opções.
+browser.runtime.onMessage.addListener((msg) => {
+  if (!msg || typeof msg.type !== 'string') return undefined;
+  if (msg.type === 'frr-criar-regra' && msg.rule && msg.rule.type) {
+    return browser.storage.local.get({ rules: [] }).then(({ rules }) => {
+      rules.push(msg.rule);
+      return browser.storage.local.set({ rules }).then(() => ({ ok: true }));
+    });
+  }
+  if (msg.type === 'frr-abrir-rascunho' && msg.rule && msg.rule.type) {
+    return browser.storage.local.set({ ruleDraft: msg.rule })
+      .then(() => browser.runtime.openOptionsPage())
+      .then(() => ({ ok: true }));
+  }
+  return undefined;
+});
+
 browser.webRequest.onBeforeRequest.addListener(
   (details) => {
     if (details.type === 'main_frame' && details.tabId >= 0) {
@@ -190,6 +245,9 @@ browser.webRequest.onBeforeRequest.addListener(
     const rules = activeRules();
     if (!rules.length || !isWeb(details.url)) return undefined;
     const r = E.evaluateRequest(rules, details);
+    if (devtoolsPorts.size) {
+      avisarDevtools(details, 'requisicao', r.aplicadas, r.cancel ? { bloqueada: true } : { redirecionadaPara: r.redirectUrl || undefined });
+    }
     if (r.cancel) {
       if (r.blockedBy.notify !== false && details.type !== 'main_frame') queueBlock(details.tabId, details.url, r.blockedBy);
       return { cancel: true };
@@ -216,7 +274,9 @@ browser.webRequest.onBeforeSendHeaders.addListener(
   (details) => {
     const rules = activeRules();
     if (!rules.length || !isWeb(details.url)) return undefined;
-    const headers = E.evaluateRequestHeaders(rules, details);
+    const aplicadas = devtoolsPorts.has(details.tabId) ? [] : null;
+    const headers = E.evaluateRequestHeaders(rules, details, aplicadas);
+    if (aplicadas) avisarDevtools(details, 'headers-requisicao', aplicadas);
     return headers ? { requestHeaders: headers } : undefined;
   },
   { urls: ['<all_urls>'] },
@@ -227,7 +287,9 @@ browser.webRequest.onHeadersReceived.addListener(
   (details) => {
     const rules = activeRules();
     if (!rules.length || !isWeb(details.url)) return undefined;
-    const headers = E.evaluateResponseHeaders(rules, details);
+    const aplicadas = devtoolsPorts.has(details.tabId) ? [] : null;
+    const headers = E.evaluateResponseHeaders(rules, details, aplicadas);
+    if (aplicadas) avisarDevtools(details, 'headers-resposta', aplicadas);
     return headers ? { responseHeaders: headers } : undefined;
   },
   { urls: ['<all_urls>'] },

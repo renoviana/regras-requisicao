@@ -117,6 +117,23 @@ function select_(id) {
   renderEditor();
 }
 
+/**
+ * Rascunho vindo do painel "Regras" do DevTools (`ruleDraft` no storage): abre no editor como regra nova, ainda não
+ * salva, para a pessoa revisar. Lido ao abrir a página e quando ela já está aberta.
+ */
+async function abrirRascunho() {
+  const { ruleDraft } = await browser.storage.local.get({ ruleDraft: null });
+  if (!ruleDraft || !ruleDraft.type || !TYPES[ruleDraft.type]) return;
+  await browser.storage.local.remove('ruleDraft');
+  if (dirty && !confirm('Abrir a regra vinda do DevTools e descartar as alterações não salvas?')) return;
+  const base = newRule(ruleDraft.type);
+  draft = C.normalizeRule(Object.assign(base, ruleDraft, { id: base.id, enabled: true }));
+  selectedId = draft.id;
+  dirty = true;
+  renderList();
+  renderEditor();
+}
+
 // ---------- editor ----------
 const KEYS = [['url', 'URL'], ['host', 'Host'], ['path', 'Path']];
 const OPERATORS = [['contains', 'contém'], ['equals', 'é igual a'], ['regex', 'casa com regex'], ['wildcard', 'casa com wildcard']];
@@ -520,6 +537,7 @@ browser.storage.onChanged.addListener(async (changes, area) => {
     rules = (changes.rules.newValue || []).map(C.normalizeRule);
     renderList();
   }
+  if (changes.ruleDraft && changes.ruleDraft.newValue) abrirRascunho();
 });
 
 // ---------- sincronização (só Firefox: o background tem o sync.js) ----------
@@ -605,4 +623,5 @@ function platformSection(rule) {
   renderList();
   renderEditor();
   if (location.hash === '#novo') openModal();
+  await abrirRascunho();
 })();

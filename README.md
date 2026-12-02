@@ -82,6 +82,7 @@ src/background/          liga o motor ao webRequest e registra os scripts de pá
 src/background/sync.js   login com Google e sincronização pela assistant_api
 src/content/boot.js      mundo isolado: user-agent da página, inserir scripts, passa regras ao hook
 src/content/toast.js     aviso de bloqueio no canto da página
+src/devtools/            painel "Regras" do DevTools (lista de requisições e menu de contexto)
 src/page/hook.js         mundo da página: troca o corpo de fetch/XHR
 src/popup/, src/options/ interface
 ```
@@ -138,6 +139,28 @@ cada requisição em JavaScript, então as regras são traduzidas:
 
 `tests/chrome-compile.test.js` confere a tradução. `tests/ui/chrome.e2e.js` carrega `dist/chrome` no Chromium, liga
 "Permitir scripts do usuário" pela tela de extensões e confere cada tipo de regra contra um servidor local.
+
+## Painel "Regras" no DevTools (Firefox)
+
+Abra o DevTools (F12) e a aba **Regras**, ao lado de Network. O Firefox e o Chrome não deixam extensões
+acrescentarem itens ao menu de contexto da aba Network, por isso o painel é próprio:
+
+- **Lista de requisições:** mostra as requisições da aba inspecionada (`devtools.network.onRequestFinished`), com
+  método, status, tipo, URL, tamanho e tempo, e um filtro por URL. Ela limpa ao navegar, como a aba Network, a não
+  ser com **Preservar ao navegar**.
+- **Coluna Regras:** mostra as regras que agiram em cada requisição. O background as avisa por uma porta
+  (`frr-devtools`), só para abas com o painel aberto. As requisições **bloqueadas** não chegam ao HAR do DevTools e
+  entram na lista só por esse aviso, em vermelho.
+- **Botão direito numa requisição:**
+  - **Bloquear esta URL** (casa a URL com qualquer query) e **Bloquear o domínio** criam a regra na hora;
+  - **Editar resposta** abre o editor já com o corpo que veio (JSON formatado) e o Content-Type;
+  - **Redirecionar**, **Modificar headers**, **Editar corpo da requisição** (só com corpo: POST, PUT, PATCH,
+    DELETE) e **Atrasar** abrem o editor com a regra montada;
+  - **Copiar URL**.
+- **Revisão no editor:** o painel manda o rascunho ao background (`frr-abrir-rascunho`), que o guarda em `ruleDraft` e
+  abre as opções. Ali a regra aparece como nova, ainda não salva, para você revisar.
+
+`tests/ui/devtools.ui.js` testa o painel e o rascunho nas opções, com a API de DevTools simulada.
 
 ## Sincronização entre computadores (Firefox)
 

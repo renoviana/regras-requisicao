@@ -65,7 +65,7 @@
 
   /**
    * Decide o destino da requisição.
-   * Devolve {cancel: true, blockedBy} ou {redirectUrl, delay, response}:
+   * Devolve {cancel: true, blockedBy, aplicadas} ou {redirectUrl, delay, response, aplicadas}:
    * - as regras de URL (redirect, replace, queryParam) rodam em ordem, cada uma sobre a URL
    *   que a anterior deixou;
    * - delay é o maior atraso entre as regras que casam;
@@ -75,8 +75,9 @@
     const active = on(rules);
     const base = ctxOf(details);
     const blocker = active.find((r) => r.type === 'cancel' && C.matchRule(r, base));
-    if (blocker) return { cancel: true, blockedBy: blocker };
+    if (blocker) return { cancel: true, blockedBy: blocker, aplicadas: [resumo(blocker)] };
 
+    const aplicadas = [];
     let url = details.url;
     for (const r of active) {
       if (!URL_TYPES.includes(r.type)) continue;
@@ -88,7 +89,10 @@
       } catch (e) {
         continue;
       }
-      if (next && next !== url && normalize(next)) url = next;
+      if (next && next !== url && normalize(next)) {
+        url = next;
+        aplicadas.push(resumo(r));
+      }
     }
     const changed = normalize(url) !== normalize(details.url);
 
@@ -96,14 +100,21 @@
     for (const r of active) {
       if (r.type === 'delay' && C.matchRule(r, base)) {
         delay = Math.max(delay, Math.min(MAX_DELAY_MS, Math.max(0, Number(r.delayMs) || 0)));
+        aplicadas.push(resumo(r));
       }
     }
 
     const response = changed
       ? null
       : active.find((r) => r.type === 'response' && r.mod && C.matchRule(r, base)) || null;
+    if (response) aplicadas.push(resumo(response));
 
-    return { cancel: false, redirectUrl: changed ? url : null, delay, response };
+    return { cancel: false, redirectUrl: changed ? url : null, delay, response, aplicadas };
+  }
+
+  /** O que o painel do DevTools mostra de uma regra que agiu: id, nome e tipo. */
+  function resumo(r) {
+    return { id: r.id, name: r.name, type: r.type };
   }
 
   /** Aplica operações add / set / remove numa lista de headers do webRequest. */
@@ -119,7 +130,7 @@
   }
 
   /** Headers de requisição modificados (regras de headers e de user-agent), ou null se nada mudou. */
-  function evaluateRequestHeaders(rules, details) {
+  function evaluateRequestHeaders(rules, details, aplicadas) {
     let headers = details.requestHeaders || [];
     let changed = false;
     const ctx = ctxOf(details);
@@ -127,9 +138,11 @@
       if (r.type === 'headers' && r.request && r.request.length && C.matchRule(r, ctx)) {
         headers = modifyHeaders(headers, r.request);
         changed = true;
+        if (aplicadas) aplicadas.push(resumo(r));
       } else if (r.type === 'userAgent' && r.userAgent && C.matchRule(r, ctx)) {
         headers = modifyHeaders(headers, [{ action: 'set', name: 'User-Agent', value: r.userAgent }]);
         changed = true;
+        if (aplicadas) aplicadas.push(resumo(r));
       }
     }
     return changed ? headers : null;
@@ -141,7 +154,7 @@
    * - documento onde uma regra de inserir script casa perde o CSP, senão o script e o
    *   style inline injetados seriam barrados pela página.
    */
-  function evaluateResponseHeaders(rules, details) {
+  function evaluateResponseHeaders(rules, details, aplicadas) {
     let headers = details.responseHeaders || [];
     let changed = false;
     const ctx = ctxOf(details);
@@ -150,6 +163,7 @@
       if (r.type === 'headers' && r.response && r.response.length && C.matchRule(r, ctx)) {
         headers = modifyHeaders(headers, r.response);
         changed = true;
+        if (aplicadas) aplicadas.push(resumo(r));
       } else if (r.type === 'response' && r.mod && r.mod.contentType && C.matchRule(r, ctx)) {
         headers = modifyHeaders(headers, [{ action: 'set', name: 'Content-Type', value: r.mod.contentType }]);
         changed = true;

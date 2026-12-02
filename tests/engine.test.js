@@ -171,3 +171,26 @@ test('pageUrlOf', () => {
   assert.equal(E.pageUrlOf({ type: 'script', url: 'https://c/', documentUrl: 'https://d/', frameAncestors: [{ url: 'https://p/' }, { url: 'https://top/' }] }), 'https://top/');
   assert.equal(E.pageUrlOf({ type: 'script', url: 'https://c/', documentUrl: 'https://d/' }), 'https://d/');
 });
+
+test('aplicadas: quais regras agiram (painel do DevTools)', () => {
+  const rules = [
+    multi('redirect', [cond('a.com')], { id: 'r1', name: 'Redir', destination: 'https://b.com/' }),
+    multi('delay', [cond('a.com')], { id: 'd1', name: 'Atraso', delayMs: 100 }),
+    multi('queryParam', [cond('nada')], { id: 'q1', name: 'Query', actions: [{ action: 'add', name: 'x', value: '1' }] }),
+  ];
+  const r = E.evaluateRequest(rules, { url: 'https://a.com/x' });
+  assert.deepEqual(r.aplicadas, [{ id: 'r1', name: 'Redir', type: 'redirect' }, { id: 'd1', name: 'Atraso', type: 'delay' }]);
+
+  const bloq = E.evaluateRequest([multi('cancel', [cond('a.com')], { id: 'c1', name: 'Bloq' })], { url: 'https://a.com/' });
+  assert.deepEqual(bloq.aplicadas, [{ id: 'c1', name: 'Bloq', type: 'cancel' }]);
+
+  const resp = multi('response', [cond('/api')], { id: 'p1', name: 'Mock', mod: { mode: 'replace', value: '{}' } });
+  assert.deepEqual(E.evaluateRequest([resp], { url: 'https://a.com/api' }).aplicadas, [{ id: 'p1', name: 'Mock', type: 'response' }]);
+
+  const h = multi('headers', [cond('a.com')], { id: 'h1', name: 'Hdr', request: [{ action: 'set', name: 'X', value: '1' }] });
+  const lista = [];
+  E.evaluateRequestHeaders([h], { url: 'https://a.com/', requestHeaders: [] }, lista);
+  assert.deepEqual(lista, [{ id: 'h1', name: 'Hdr', type: 'headers' }]);
+  // Sem a lista, continua funcionando como antes.
+  assert.ok(E.evaluateRequestHeaders([h], { url: 'https://a.com/', requestHeaders: [] }));
+});
