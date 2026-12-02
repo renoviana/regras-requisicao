@@ -107,7 +107,10 @@ Quando a API do Chrome não permite fazer igual, faça o mais próximo possível
 "Versão do Chrome") e, para regras, nos avisos do `compile.js`. Não deixe uma versão sem a funcionalidade sem
 perguntar antes.
 
-Pendência antiga dessa regra (hoje só no Firefox): a sincronização (`src/background/sync.js`).
+Funcionalidades só do Firefox:
+- a sincronização (`src/background/sync.js`): pendência antiga da regra;
+- o bloqueador por listas de filtros (plano em `docs/plans/2026-12-02_bloqueador_listas_de_filtros.md`): só no
+  Firefox por decisão do usuário (2026-12-02). Não replicar no Chrome sem ele pedir.
 
 ### Sincronização (Firefox)
 
