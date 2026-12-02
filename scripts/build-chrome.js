@@ -32,6 +32,8 @@ const COPY = [
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.rmSync(ZIP, { force: true });
 for (const rel of COPY) fs.cpSync(path.join(ROOT, rel), path.join(OUT, rel), { recursive: true });
+// Só do Firefox (o bloqueador por listas de filtros não existe no Chrome, por decisão; ver CLAUDE.md).
+for (const rel of ['src/common/filtros.js']) fs.rmSync(path.join(OUT, rel), { force: true });
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/chrome/manifest.json'), 'utf8'));
 manifest.version = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')).version;

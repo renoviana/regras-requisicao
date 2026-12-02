@@ -6,6 +6,7 @@
  * - Headers e user-agent: onBeforeSendHeaders / onHeadersReceived.
  * - Corpo da requisição: hook de fetch/XHR no mundo da página (o webRequest não altera corpo).
  * - Inserir scripts e navigator.userAgent: content script registrado com a configuração embutida.
+ * - Bloqueador por listas de filtros: bloqueador.js, consultado no onBeforeRequest antes das regras.
  */
 'use strict';
 
@@ -295,6 +296,16 @@ browser.webRequest.onBeforeRequest.addListener(
           flushBlocks(tabId);
         }
       }, NAVIGATION_TIMEOUT_MS);
+    }
+    // Bloqueador (listas de filtros): antes das regras; a requisição bloqueada não chega a elas.
+    const filtrada = globalThis.FRRBloqueador && globalThis.FRRBloqueador.decidir(details);
+    if (filtrada) {
+      if (devtoolsPorts.size) {
+        avisarDevtools(details, 'requisicao', [{
+          id: 'filtro:' + filtrada.lista, name: `${filtrada.nomeLista}: ${filtrada.filtro}`, type: 'cancel', filtro: filtrada.filtro,
+        }], { bloqueada: true });
+      }
+      return { cancel: true };
     }
     const rules = activeRules();
     if (!rules.length || !isWeb(details.url)) return undefined;

@@ -213,6 +213,7 @@ function render() {
       selo.className = 'selo ' + r.type + (r.prevista ? ' prevista' : '');
       selo.textContent = r.name;
       if (r.prevista) selo.title = 'Prevista: o Chrome não confirma qual regra agiu, só os bloqueios';
+      if (r.filtro) selo.title = `Bloqueada pelo bloqueador (listas de filtros): ${r.name}`;
       regras.append(selo);
     }
     regras.title = l.regras.map((r) => r.name).join(', ');

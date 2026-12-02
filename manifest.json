@@ -21,6 +21,8 @@
     "scripting",
     "identity",
     "cookies",
+    "alarms",
+    "unlimitedStorage",
     "<all_urls>"
   ],
   "background": {
@@ -30,7 +32,10 @@
       "src/common/syncmerge.js",
       "src/common/cookies.js",
       "src/common/useragent.js",
+      "src/common/filtros.js",
+      "src/common/listas.js",
       "src/background/sync.js",
+      "src/background/bloqueador.js",
       "src/background/background.js"
     ]
   },
