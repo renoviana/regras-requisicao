@@ -21,7 +21,7 @@
     <div class="aside-foot">
       <button id="export">Exportar</button>
       <button id="import">Importar</button>
-      <input type="file" id="importFile" accept="application/json,.json" hidden>
+      <input type="file" id="importFile" accept="application/json,.json,.js,text/javascript" hidden>
     </div>
   </aside>
   <main id="editor"></main>
@@ -30,6 +30,12 @@
     <div class="sheet">
       <div class="sheet-head"><strong>Nova regra</strong><button class="close" id="closeModal" aria-label="Fechar">✕</button></div>
       <div id="typeList"></div>
+      <div class="group-title">Userscript (Tampermonkey)</div>
+      <div class="userscript">
+        <textarea id="usTexto" rows="6" spellcheck="false" placeholder="Cole aqui o userscript, com o cabeçalho // ==UserScript==" aria-label="Userscript"></textarea>
+        <p class="erro" id="usErro" hidden></p>
+        <button id="usImportar">Criar regra a partir do userscript</button>
+      </div>
     </div>
   </div>
 
@@ -66,6 +72,7 @@
   <script src="../common/core.js"></script>
   <script src="../common/engine.js"></script>
   <script src="../common/types.js"></script>
+  <script src="../common/userscript.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

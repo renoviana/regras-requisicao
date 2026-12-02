@@ -686,4 +686,8 @@ $('divisor').addEventListener('mousedown', (e) => {
   window.addEventListener('mouseup', soltar);
 });
 
+// No Firefox, o filtro da aba Rede também filtra o que o devtools.network entrega às extensões, e a extensão não tem
+// como ler esse filtro: a dica aparece junto da lista vazia.
+$('dicaFiltroFirefox').hidden = location.protocol !== 'moz-extension:';
+
 render();

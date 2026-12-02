@@ -20,8 +20,15 @@ Extensão do Firefox para criar regras sobre requisições HTTP, com os 10 tipos
 No popup, a seção **User-Agent** troca o user-agent com um clique, sem montar regra:
 
 - **Só este site** (o host da aba, com a porta) ou **Todos os sites**. A escolha do site vence a geral.
-- A lista traz as predefinições (Android, iPhone, iPad, Windows, macOS, Linux, Googlebot) e as **predefinições
-  próprias**, criadas no editor de uma regra de User-Agent nas opções (**Salvar o valor como predefinição**).
+- A lista traz mais de 30 predefinições, em grupos:
+  - **Desktop:** Windows (Chrome, Edge, Firefox, Opera), macOS (Safari, Chrome, Edge, Firefox), Linux (Chrome,
+    Firefox) e ChromeOS;
+  - **Celular e tablet:** Android (Chrome, Samsung Internet, Firefox, Edge), tablet Android, iPhone (Safari, Chrome,
+    Firefox) e iPad;
+  - **Robôs e ferramentas:** Googlebot (desktop e smartphone), Bingbot, as prévias de link do Facebook, do Twitter/X e
+    do WhatsApp, curl, Wget e Python (requests);
+  - **Outros:** Smart TV Samsung, PlayStation 5 e Internet Explorer 11;
+  - **Próprias:** as criadas no editor de uma regra de User-Agent nas opções (**Salvar o valor como predefinição**).
 - **Padrão do navegador** (ou "Como em todos os sites", no alcance do site) desfaz a escolha.
 - Depois de trocar, **Recarregar a aba**: o `navigator` só muda numa página nova. O topo da seção diz o que vale na
   aba, inclusive uma regra de user-agent feita à mão, e o ícone mostra **UA** nas abas onde um user-agent trocado vale.
@@ -131,6 +138,14 @@ início de cada listener.
 - **Resposta:** o status HTTP não muda. *Procurar e trocar* e *mesclar JSON* leem a resposta como UTF-8. Respostas
   servidas por service worker não passam pelo `webRequest`.
 - **Inserir scripts:** o CSP do header é removido, mas o CSP de `<meta http-equiv>` continua valendo.
+- **Userscripts (Tampermonkey):** cole o script em **Nova regra** → **Userscript**, ou escolha o arquivo `.user.js`
+  em **Importar**. O cabeçalho `==UserScript==` vira uma regra de Inserir scripts, aberta no editor para revisar antes
+  de salvar, nos dois navegadores:
+  - `@name` → nome; `@match` e `@include` → condições (match pattern, glob ou `/regex/`); `@exclude` e
+    `@exclude-match` → exceções; `@run-at document-start` → início do documento, os demais → após o DOM;
+  - `@require` → scripts por URL antes do código, sem ordem garantida;
+  - não há as funções `GM_*`: o script roda na própria página, como um `@grant none`. Se ele pede alguma, a importação
+    avisa. `@resource` e `@connect` são ignorados.
 - **Map Local** (arquivo local) não existe: use *Modificar resposta* com o conteúdo do arquivo.
 - Redirecionamentos encadeados param em 10 por requisição, para uma regra que reescreve a própria saída não laçar.
 
@@ -185,6 +200,8 @@ contexto da aba Network, por isso o painel é próprio.
 - **Lista de requisições:** mostra as requisições da aba inspecionada (`devtools.network.onRequestFinished`), com
   método, status, tipo, URL, tamanho e tempo, e um filtro por URL. Ela limpa ao navegar, como a aba Network, a não
   ser com **Preservar ao navegar**.
+- **Filtro da aba Rede (Firefox):** o filtro de texto ou de tipo da aba Rede do DevTools também esconde as requisições
+  deste painel, e a extensão não consegue ler esse filtro. Com a lista vazia, o painel lembra disso.
 - **Coluna Regras:** mostra as regras que agiram em cada requisição. O background as avisa por uma porta
   (`frr-devtools`), só para abas com o painel aberto. As requisições **bloqueadas** não chegam ao HAR do DevTools e
   entram na lista só por esse aviso, em vermelho.

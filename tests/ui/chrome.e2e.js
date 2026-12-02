@@ -15,6 +15,9 @@ const PAGE = `<!doctype html><html><head><script src="/ads/banner.js"></script><
 function server() {
   return http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
+    if (url.pathname.startsWith('/ssr/') || url.pathname.startsWith('/item/')) {
+      return res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><h1>loja</h1>');
+    }
     if (url.pathname === '/page') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
     if (url.pathname === '/csp') {
       return res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': "script-src 'self'; style-src 'self'" })
@@ -225,6 +228,23 @@ const rule = (id, type, conditions, extra) => Object.assign({
   confere('JS e CSS inseridos em site com CSP', inj.js === 'com csp' && inj.cor === 'rgb(255, 0, 0)', JSON.stringify(inj));
 
   const status = await sw.evaluate(() => chrome.storage.local.get('chromeStatus'));
+  // Userscript (Tampermonkey) importado: o do AliExpress, apontado para o servidor local (@match sem porta).
+  const userscript = fs.readFileSync(path.join(__dirname, '../fixtures/aliexpress-skip-bundle.user.js'), 'utf8')
+    .replace('https://www.aliexpress.com/*', 'http://localhost/*')
+    .replace('`https://www.aliexpress.com/item/${productIds}.html`', '`/item/${productIds}.html`');
+  const { regra: doUserscript } = require('../../src/common/userscript.js').paraRegra(userscript, { id: 'userscript', enabled: true });
+  await sw.evaluate(async (r) => {
+    const { rules: atual } = await chrome.storage.local.get('rules');
+    await chrome.storage.local.set({ rules: atual.concat([r]) });
+  }, doUserscript);
+  await page.waitForTimeout(1500);
+  await page.goto(`${B}/ssr/300000512/BundleDeals2?productIds=1005006:12000`);
+  await page.waitForURL(/\/item\//, { timeout: 5000 }).catch(() => {});
+  confere('userscript importado roda (redireciona para o item)', page.url() === `${B}/item/1005006.html`, page.url());
+  await page.goto(`${A}/ssr/x?productIds=9`);
+  await page.waitForTimeout(500);
+  confere('userscript não roda fora do @match', page.url().startsWith(`${A}/ssr/`), page.url());
+
   confere('userScripts disponível depois do interruptor', status.chromeStatus.userScripts === true);
   // Seletor de user-agent (a mesma função do popup): Windows (Chrome) só para 127.0.0.1:porta, acima da regra "ua".
   const WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';

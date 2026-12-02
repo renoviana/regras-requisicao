@@ -77,7 +77,18 @@ async function renderUA() {
     return o;
   };
   sel.append(opcao('', alcance === 'site' ? 'Como em todos os sites' : 'Padrão do navegador'));
-  for (const p of lista) sel.append(opcao(p.userAgent, p.label + (p.propria ? ' (própria)' : '')));
+  // Em grupos (Desktop, Celular e tablet, Robôs e ferramentas, Outros, Próprias), na ordem da lista.
+  const grupos = new Map();
+  for (const p of lista) {
+    const nome = p.propria ? 'Próprias' : p.grupo || 'Outros';
+    if (!grupos.has(nome)) {
+      const g = document.createElement('optgroup');
+      g.label = nome;
+      grupos.set(nome, g);
+      sel.append(g);
+    }
+    grupos.get(nome).append(opcao(p.userAgent, p.label));
+  }
   if (atual && !lista.some((p) => p.userAgent === atual.userAgent)) sel.append(opcao(atual.userAgent, atual.preset || 'Personalizado'));
   sel.value = atual ? atual.userAgent : '';
 

@@ -39,7 +39,8 @@ fora de `src/` deve entrar nas três.
 ### Módulos comuns sem API do navegador
 
 `src/common/core.js` (casamento de condições/exceções, transformação de corpo), `engine.js` (dado o `details` do
-`webRequest`, decide a ação), `syncmerge.js` (junção das regras entre computadores) e `types.js` (tipos de regra e
+`webRequest`, decide a ação), `syncmerge.js` (junção das regras entre computadores), `userscript.js` (userscript do Tampermonkey → regra de
+Inserir scripts) e `types.js` (tipos de regra e
 modelo inicial de cada um) usam o padrão IIFE que publica num global (`FRRCore`, `FRREngine`, `FRRSyncMerge`,
 `FRRTypes`) e também em `module.exports`. Assim o mesmo arquivo roda no background, nas páginas da extensão, nos
 content scripts, no mundo da página e no Node dos testes. Dependências entre eles: `root.FRRCore || require(...)`. A

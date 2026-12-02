@@ -229,15 +229,18 @@
     const firefox = /Firefox\/\d+/.test(s) && !/Seamonkey/i.test(s);
     const webkitIos = /CriOS|FxiOS|EdgiOS/.test(s) || (so && so[1] === 'iOS');
     const chrome = /Chrome\/(\d+)/.exec(s);
-    const marca = /Edg\/(\d+)/.exec(s) ? ['Microsoft Edge', /Edg\/(\d+)/.exec(s)[1]]
-      : /OPR\/(\d+)/.exec(s) ? ['Opera', /OPR\/(\d+)/.exec(s)[1]]
-        : chrome ? ['Google Chrome', chrome[1]] : null;
+    // Marca dos Client Hints: a do navegador baseado no Chromium, com a versão dele.
+    const MARCAS = [[/EdgA?\/(\d+)/, 'Microsoft Edge'], [/OPR\/(\d+)/, 'Opera'], [/SamsungBrowser\/(\d+)/, 'Samsung Internet']];
+    const achada = MARCAS.map(([re, nome]) => [re.exec(s), nome]).find(([m]) => m);
+    const marca = achada ? [achada[1], achada[0][1]] : chrome ? ['Google Chrome', chrome[1]] : null;
+    // Robôs e ferramentas não mandam Client Hints, mesmo quando imitam o Chrome (Googlebot smartphone).
+    const robo = /bot\b|bot\/|crawler|spider|externalhit|compatible;/i.test(s);
     let vendor = null;
     let clientHints = null;
     if (firefox) vendor = '';
     else if (chrome && !webkitIos) vendor = 'Google Inc.';
     else if (/AppleWebKit/.test(s) && /Safari/.test(s)) vendor = 'Apple Computer, Inc.';
-    if (chrome && marca && so && !webkitIos && !firefox) {
+    if (chrome && marca && so && !webkitIos && !firefox && !robo) {
       clientHints = {
         brands: [{ brand: marca[0], version: marca[1] }, { brand: 'Chromium', version: chrome[1] }, { brand: 'Not_A Brand', version: '24' }],
         mobile: /Mobile/.test(s),

@@ -94,6 +94,24 @@ const SHIM = `
   if (!uaOk) falhas++;
   if (!casoOk) falhas++;
 
+  // Userscript (Tampermonkey) colado na janela Nova regra: vira uma regra de Inserir scripts no editor, sem salvar.
+  const userscript = require('node:fs').readFileSync(path.join(__dirname, '../fixtures/aliexpress-skip-bundle.user.js'), 'utf8');
+  const antesUs = await page.evaluate(() => window.__store.rules.length);
+  await page.click('#new');
+  await page.fill('#usTexto', 'alert(1)');
+  await page.click('#usImportar');
+  const usErro = (await page.isVisible('#usErro')) && (await page.textContent('#usErro')).includes('UserScript');
+  await page.fill('#usTexto', userscript);
+  await page.click('#usImportar');
+  const usNome = await page.inputValue('#editor .title-row input[type=text]');
+  const usCodigo = await page.$$eval('#editor textarea', (ts) => ts.some((t) => t.value.includes('productIds')));
+  await page.click('button.primary:has-text("Salvar")');
+  const usRegra = await page.evaluate(() => window.__store.rules[window.__store.rules.length - 1]);
+  const usOk = usErro && usNome === 'Aliexpress Skip Bundle Deals' && usCodigo && usRegra.type === 'insertScript'
+    && usRegra.conditions[0].operator === 'regex' && (await page.evaluate(() => window.__store.rules.length)) === antesUs + 1;
+  console.log(`userscript colado: ${usOk ? 'ok' : 'FALHOU'} | ${usNome} | ${usErro}`);
+  if (!usOk) falhas++;
+
   // Aviso de bloqueio (toast.js) numa página comum.
   const site = await browser.newPage();
   await site.setContent('<html><body><h1>site</h1></body></html>');

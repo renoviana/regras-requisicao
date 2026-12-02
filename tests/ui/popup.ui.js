@@ -48,7 +48,9 @@ const shim = (url, extra) => `
   const p = await abrir('https://www.site.com/app', { uaPresets: [{ id: 'm', label: 'Meu UA', userAgent: 'MeuUA/1.0' }] });
   const opcoes = await p.$$eval('#uaPreset option', (os) => os.map((o) => o.textContent));
   confere('abre em "só este site", padrão', (await p.getAttribute('#uaSite', 'class')).includes('ativo') && (await p.textContent('#uaAtual')) === 'padrão'
-    && opcoes[0] === 'Como em todos os sites' && opcoes.includes('iPhone (Safari)') && opcoes.includes('Meu UA (própria)'), JSON.stringify(opcoes.slice(0, 3)));
+    && opcoes[0] === 'Como em todos os sites' && opcoes.includes('iPhone (Safari)') && opcoes.includes('Meu UA'), JSON.stringify(opcoes.slice(0, 3)));
+  const grupos = await p.$$eval('#uaPreset optgroup', (gs) => gs.map((g) => `${g.label}:${g.children.length}`));
+  confere('predefinições em grupos', grupos.length === 5 && grupos[0].startsWith('Desktop:') && grupos[4] === 'Próprias:1', JSON.stringify(grupos));
 
   await escolher(p, 'iPhone (Safari)');
   let s = await store(p);
@@ -73,7 +75,7 @@ const shim = (url, extra) => `
   confere('"como em todos os sites" apaga a do site', s.rules.length === 1 && s.rules[0].uaAlcance === 'todos'
     && (await p.textContent('#uaAtual')) === 'Windows (Chrome)');
 
-  await escolher(p, 'Meu UA (própria)');
+  await escolher(p, 'Meu UA');
   s = await store(p);
   confere('predefinição própria', s.rules[0].userAgent === 'MeuUA/1.0' && s.rules[0].preset === 'Meu UA');
 

@@ -498,6 +498,36 @@ function renderTypeList() {
   }
 }
 
+// ---------- userscript ----------
+/**
+ * Userscript (Tampermonkey) → regra de Inserir scripts nova, aberta no editor sem salvar, para revisar. Os avisos
+ * (GM_*, @require, @run-at) aparecem num alert, porque a regra não tem campo de notas.
+ */
+function regraDoUserscript(texto) {
+  const { regra, avisos } = FRRUserScript.paraRegra(texto, newRule('insertScript'));
+  draft = C.normalizeRule(regra);
+  selectedId = draft.id;
+  dirty = true;
+  renderList();
+  renderEditor();
+  if (avisos.length) alert('Regra criada a partir do userscript. Revise e salve.\n\n' + avisos.map((a) => '• ' + a).join('\n'));
+}
+
+document.getElementById('usImportar').addEventListener('click', () => {
+  const erro = document.getElementById('usErro');
+  try {
+    const texto = document.getElementById('usTexto').value;
+    closeModal();
+    erro.hidden = true;
+    regraDoUserscript(texto);
+    document.getElementById('usTexto').value = '';
+  } catch (e) {
+    document.getElementById('modal').hidden = false;
+    erro.textContent = 'Não foi possível: ' + e.message;
+    erro.hidden = false;
+  }
+});
+
 // ---------- importar / exportar ----------
 function exportRules() {
   const blob = new Blob([JSON.stringify({ version: 1, rules }, null, 2)], { type: 'application/json' });
@@ -508,7 +538,14 @@ function exportRules() {
 
 async function importRules(file) {
   try {
-    const data = JSON.parse(await file.text());
+    const texto = await file.text();
+    // Arquivo de userscript (.user.js): vira uma regra nova no editor, para revisar antes de salvar.
+    if (FRRUserScript.ler(texto)) {
+      if (dirty && !confirm('Descartar as alterações não salvas?')) return;
+      regraDoUserscript(texto);
+      return;
+    }
+    const data = JSON.parse(texto);
     const list = Array.isArray(data) ? data : data.rules;
     if (!Array.isArray(list)) throw new Error('o arquivo não tem uma lista de regras');
     const known = new Set(rules.map((r) => r.id));

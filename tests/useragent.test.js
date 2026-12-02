@@ -55,6 +55,24 @@ test('a regra do seletor funciona no motor (header e Client Hints)', () => {
   assert.ok(h.some((x) => x.name === 'Sec-CH-UA-Platform' && x.value === '"Windows"'));
 });
 
+test('predefinições: ids, rótulos e valores únicos, grupos e perfil coerente', () => {
+  const C = require('../src/common/core.js');
+  require('../src/common/types.js');
+  const lista = globalThis.FRRTypes.UA_PRESETS;
+  assert.ok(lista.length >= 30);
+  for (const k of ['id', 'label', 'userAgent']) assert.equal(new Set(lista.map((p) => p[k])).size, lista.length, `${k} repetido`);
+  assert.deepEqual([...new Set(lista.map((p) => p.grupo))], ['Desktop', 'Celular e tablet', 'Robôs e ferramentas', 'Outros']);
+  const marca = (id) => {
+    const ch = C.perfilDoUA(lista.find((p) => p.id === id).userAgent).clientHints;
+    return ch ? `${ch.brands[0].brand}${ch.mobile ? ' mobile' : ''}` : null;
+  };
+  assert.equal(marca('android-samsung'), 'Samsung Internet mobile');
+  assert.equal(marca('android-edge'), 'Microsoft Edge mobile');
+  assert.equal(marca('windows-opera'), 'Opera');
+  assert.equal(marca('android-tablet'), 'Google Chrome');
+  for (const id of ['iphone-chrome', 'macos-safari', 'linux-firefox', 'googlebot-smartphone', 'curl', 'ie11']) assert.equal(marca(id), null, id);
+});
+
 test('efetiva: página não-web, regra desligada; predefinições sem repetir', () => {
   const rules = U.aplicar([], { alcance: 'todos', preset: WIN });
   assert.equal(U.efetiva(rules, 'about:blank'), null);
