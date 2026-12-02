@@ -24,6 +24,7 @@ globalThis.FRRBloqueador = (() => {
   let estado = { listas: {} };
   let motor = null;
   let compilando = Promise.resolve();
+  let registroCosmetico = null;
   const baixando = new Map(); // id → Promise
   // tabId → URLs bloqueadas desde a última navegação (o Firefox repete a mesma URL: pré-carregamento e parser).
   const porAba = new Map();
@@ -103,10 +104,29 @@ globalThis.FRRBloqueador = (() => {
   }
   const aoCompilar = [];
 
+  /** O content script de ocultar elementos fica registrado só com o bloqueador ligado. */
+  async function registrarCosmetico() {
+    const querer = !!(config && config.ligado);
+    if (querer === !!registroCosmetico) return;
+    if (registroCosmetico) {
+      const r = registroCosmetico;
+      registroCosmetico = null;
+      await r.unregister().catch(() => {});
+      return;
+    }
+    registroCosmetico = await browser.contentScripts.register({
+      matches: ['http://*/*', 'https://*/*'],
+      js: [{ file: '/src/content/cosmetico.js' }],
+      runAt: 'document_start',
+      allFrames: true,
+    });
+  }
+
   async function carregar() {
     const s = await browser.storage.local.get({ bloqueador: null, bloqueadorEstado: { listas: {} } });
     config = s.bloqueador || L.configInicial();
     estado = s.bloqueadorEstado || { listas: {} };
+    await registrarCosmetico().catch((e) => console.error('[regras] bloqueador: content script', e));
     await compilar();
     if (config.ligado) {
       // Lista ativa sem texto (acabou de ser ligada): baixa já; as demais seguem o prazo.
@@ -159,6 +179,33 @@ globalThis.FRRBloqueador = (() => {
     return Object.assign(b, { nomeLista: b.lista === 'meus' ? 'Meus filtros' : l ? l.nome : b.lista });
   }
 
+  // ---------- ocultar elementos ----------
+  /** Insere o CSS no frame que pediu. Origem `user`: a página não consegue sobrescrever o display:none. */
+  function inserirCss(sender, seletores) {
+    if (!seletores.length || !sender.tab) return Promise.resolve();
+    return browser.tabs.insertCSS(sender.tab.id, {
+      code: F.css(seletores), frameId: sender.frameId || 0, cssOrigin: 'user', runAt: 'document_start',
+    }).catch(() => {});
+  }
+
+  /** Pedido do cosmetico.js: `site` (CSS do host e genéricos sem chave) ou `genericos` (das classes e ids vistos). */
+  async function cosmetico(msg, sender) {
+    await compilando;
+    if (!motor || !config || !config.ligado || !sender || !sender.tab) return { generico: false };
+    const topo = sender.tab.url || msg.url;
+    if (liberado(hostDe(topo))) return { generico: false };
+    if (msg.acao === 'site') {
+      const r = F.cosmeticoDoSite(motor, msg.url);
+      await inserirCss(sender, r.seletores);
+      return { generico: r.generico };
+    }
+    if (msg.acao === 'genericos') {
+      await inserirCss(sender, F.cosmeticoGenerico(motor, msg.url, (msg.chaves || []).slice(0, 5000)));
+      return { ok: true };
+    }
+    return { generico: false };
+  }
+
   // ---------- mensagens (opções e popup) ----------
   async function mensagem(msg) {
     if (msg.acao === 'atualizar') {
@@ -184,7 +231,11 @@ globalThis.FRRBloqueador = (() => {
   browser.alarms.onAlarm.addListener((a) => {
     if (a.name === ALARME) atualizar();
   });
-  browser.runtime.onMessage.addListener((msg) => (msg && msg.type === 'frr-bloqueador' ? mensagem(msg) : undefined));
+  browser.runtime.onMessage.addListener((msg, sender) => {
+    if (msg && msg.type === 'frr-bloqueador') return mensagem(msg);
+    if (msg && msg.type === 'frr-cosmetico') return cosmetico(msg, sender);
+    return undefined;
+  });
   const pronto = carregar();
 
   return {
