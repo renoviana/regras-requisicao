@@ -226,7 +226,37 @@ const rule = (id, type, conditions, extra) => Object.assign({
 
   const status = await sw.evaluate(() => chrome.storage.local.get('chromeStatus'));
   confere('userScripts disponível depois do interruptor', status.chromeStatus.userScripts === true);
-  confere('nenhuma regra recusada pelo Chrome', !Object.keys((status.chromeStatus || {}).errors || {}).length, JSON.stringify(status.chromeStatus));
+  // Seletor de user-agent (a mesma função do popup): Windows (Chrome) só para 127.0.0.1:porta, acima da regra "ua".
+  const WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+  const seletor = (preset) => sw.evaluate(async (p) => {
+    const { rules: atual } = await chrome.storage.local.get('rules');
+    await chrome.storage.local.set({ rules: self.FRRUserAgent.aplicar(atual, { alcance: 'site', host: p.host, preset: p.preset }) });
+  }, { host: new URL(A).host, preset });
+  await seletor({ label: 'Windows (Chrome)', userAgent: WIN });
+  await page.waitForTimeout(1500);
+  await page.goto(`${A}/page`);
+  const uaEcho = await page.evaluate(async () => (await fetch('/echo')).json());
+  const nav = await page.evaluate(() => ({
+    ua: navigator.userAgent, platform: navigator.platform, vendor: navigator.vendor,
+    marcas: navigator.userAgentData && navigator.userAgentData.brands.map((b) => b.brand),
+  }));
+  confere('seletor: header User-Agent e Client Hints', uaEcho.headers['user-agent'] === WIN
+    && uaEcho.headers['sec-ch-ua'] === '"Google Chrome";v="143", "Chromium";v="143", "Not_A Brand";v="24"'
+    && uaEcho.headers['sec-ch-ua-platform'] === '"Windows"', JSON.stringify([uaEcho.headers['user-agent'], uaEcho.headers['sec-ch-ua'], uaEcho.headers['sec-ch-ua-platform']]));
+  confere('seletor: navigator coerente', nav.ua === WIN && nav.platform === 'Win32' && nav.vendor === 'Google Inc.'
+    && JSON.stringify(nav.marcas) === '["Google Chrome","Chromium","Not_A Brand"]', JSON.stringify(nav));
+  const tabUA = await sw.evaluate(async (u) => (await chrome.tabs.query({})).find((t) => t.url === u).id, `${A}/page`);
+  confere('seletor: badge UA na aba', (await sw.evaluate((id) => chrome.action.getBadgeText({ tabId: id }), tabUA)) === 'UA');
+  // Padrão do navegador no site: volta a valer a regra "ua" (sem navegador conhecido: sem Client Hints).
+  await seletor(null);
+  await page.waitForTimeout(1500);
+  await page.goto(`${A}/page`);
+  const semSeletor = await page.evaluate(async () => (await fetch('/echo')).json());
+  const navDepois = await page.evaluate(() => ({ ua: navigator.userAgent, uad: navigator.userAgentData === undefined }));
+  confere('seletor: padrão volta à regra manual, sem Client Hints', semSeletor.headers['user-agent'] === 'AgenteTeste/1.0'
+    && !semSeletor.headers['sec-ch-ua'] && navDepois.ua === 'AgenteTeste/1.0' && navDepois.uad, JSON.stringify([semSeletor.headers, navDepois]));
+
+  confere('nenhuma regra recusada pelo Chrome',!Object.keys((status.chromeStatus || {}).errors || {}).length, JSON.stringify(status.chromeStatus));
 
   // Página de opções do Chrome: abre sem erro e mostra os avisos da plataforma.
   const opt = await ctx.newPage();

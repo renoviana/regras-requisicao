@@ -63,16 +63,22 @@
     },
   };
 
-  const USER_AGENTS = [
-    ['Android (Chrome)', 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'],
-    ['iPhone (Safari)', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'],
-    ['iPad (Safari)', 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'],
-    ['Windows (Chrome)', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'],
-    ['Windows (Edge)', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0'],
-    ['macOS (Safari)', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15'],
-    ['Linux (Firefox)', 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0'],
-    ['Googlebot', 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'],
+  // Predefinições de user-agent (do seletor do popup e do editor da regra). Conferir as versões a cada versão da
+  // extensão: versão velha vira sinal de robô em alguns sites. O Chrome usa o UA reduzido (Android 10; K, x.0.0.0);
+  // o Safari 26 congela a versão do sistema em 18_6 / 10_15_7.
+  const UA_PRESETS = [
+    { id: 'android-chrome', label: 'Android (Chrome)', userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' },
+    { id: 'iphone-safari', label: 'iPhone (Safari)', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1' },
+    { id: 'ipad-safari', label: 'iPad (Safari)', userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1' },
+    { id: 'windows-chrome', label: 'Windows (Chrome)', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36' },
+    { id: 'windows-edge', label: 'Windows (Edge)', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0' },
+    { id: 'macos-safari', label: 'macOS (Safari)', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15' },
+    { id: 'macos-chrome', label: 'macOS (Chrome)', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36' },
+    { id: 'linux-firefox', label: 'Linux (Firefox)', userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0' },
+    { id: 'windows-firefox', label: 'Windows (Firefox)', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0' },
+    { id: 'googlebot', label: 'Googlebot', userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' },
   ];
+  const USER_AGENTS = UA_PRESETS.map((p) => [p.label, p.userAgent]);
 
   function newRule(type) {
     const t = TYPES[type];
@@ -82,5 +88,5 @@
     );
   }
 
-  root.FRRTypes = { TYPES, USER_AGENTS, newRule };
+  root.FRRTypes = { TYPES, USER_AGENTS, UA_PRESETS, newRule };
 })(globalThis);

@@ -10,10 +10,38 @@ Extensão do Firefox para criar regras sobre requisições HTTP, com os 10 tipos
 | Modificar corpo da requisição | Hook de `fetch`/`XMLHttpRequest` no mundo da página (`world: "MAIN"`) |
 | Modificar resposta | `webRequest.filterResponseData` (só existe no Firefox), para qualquer tipo de requisição |
 | Modificar headers | `onBeforeSendHeaders` / `onHeadersReceived`: definir, adicionar, remover |
-| User-Agent | Header `User-Agent` + `navigator.userAgent`/`appVersion` na página, com predefinições |
+| User-Agent | Header `User-Agent` + `navigator.userAgent`/`appVersion` na página, com predefinições, e o resto coerente com o navegador do valor (ver abaixo) |
 | Inserir scripts | JS ou CSS, código ou URL, no início ou após o DOM; remove o CSP das páginas onde casa |
 | Cancelar requisição | `{cancel: true}` |
 | Atrasar requisições | Listener bloqueante que devolve uma Promise (até 60 s) |
+
+## Seletor de user-agent (popup)
+
+No popup, a seção **User-Agent** troca o user-agent com um clique, sem montar regra:
+
+- **Só este site** (o host da aba, com a porta) ou **Todos os sites**. A escolha do site vence a geral.
+- A lista traz as predefinições (Android, iPhone, iPad, Windows, macOS, Linux, Googlebot) e as **predefinições
+  próprias**, criadas no editor de uma regra de User-Agent nas opções (**Salvar o valor como predefinição**).
+- **Padrão do navegador** (ou "Como em todos os sites", no alcance do site) desfaz a escolha.
+- Depois de trocar, **Recarregar a aba**: o `navigator` só muda numa página nova. O topo da seção diz o que vale na
+  aba, inclusive uma regra de user-agent feita à mão, e o ícone mostra **UA** nas abas onde um user-agent trocado vale.
+- Cada escolha vira uma regra comum de User-Agent, marcada **seletor** na lista das opções. Por isso ela vale no
+  Firefox e no Chrome, aparece no painel do DevTools e sincroniza entre computadores como as outras.
+- Com várias regras de user-agent que casam, vale a **primeira da lista** (no header, na página e no Chrome). As do
+  seletor ficam no topo: as de site primeiro, depois a geral.
+
+**Coerência:** trocar só o header e o `navigator.userAgent` entrega a troca. Toda regra de User-Agent (do seletor ou
+manual) deduz do valor o navegador e o sistema e ajusta também:
+
+- `navigator.platform`, `navigator.vendor` e, no Firefox, `navigator.oscpu`;
+- Client Hints: posando de Chrome ou Edge, os headers `Sec-CH-UA`, `Sec-CH-UA-Mobile` e `Sec-CH-UA-Platform` e o
+  `navigator.userAgentData` (com `getHighEntropyValues`) passam a ter a marca, a versão e a plataforma do valor; os
+  Client Hints de alta entropia saem. Posando de Safari, Firefox ou de um robô, os headers `Sec-CH-UA*` saem e o
+  `navigator.userAgentData` fica `undefined`.
+
+Sites que detectam o navegador por outros meios (fontes, WebGL, comportamento de CSS) continuam sabendo o navegador
+real: o seletor troca o que é declarado, não esconde o navegador. As versões das predefinições (`src/common/types.js`)
+precisam ser conferidas a cada versão da extensão: versão velha vira sinal de robô em alguns sites.
 
 ## Condições, exceções e aviso
 
@@ -76,7 +104,8 @@ automático: confira no Firefox.
 manifest.json            MV2: webRequestBlocking + filterResponseData
 src/common/core.js       casamento de URL e transformação de corpo (sem API do navegador)
 src/common/engine.js     decide o que fazer com cada requisição/header (sem API do navegador)
-src/common/types.js      tipos de regra, modelo inicial, user-agents
+src/common/types.js      tipos de regra, modelo inicial, predefinições de user-agent
+src/common/useragent.js  seletor de user-agent do popup (regras marcadas "seletor")
 src/common/syncmerge.js  junção das regras entre computadores (sem API do navegador)
 src/background/          liga o motor ao webRequest e registra os scripts de página
 src/background/sync.js   login com Google e sincronização pela assistant_api
@@ -123,7 +152,7 @@ cada requisição em JavaScript, então as regras são traduzidas:
 | Cancelar, redirecionar, parâmetro de query, headers, user-agent (header) | Regras de sessão do `declarativeNetRequest` (`src/chrome/compile.js`) |
 | Substituir texto | `declarativeNetRequest`, mas vale em toda URL que contém o texto (as condições de requisição não restringem) e troca só a 1ª ocorrência |
 | Modificar resposta, corpo da requisição, atraso | Hook de `fetch`/XHR na página (`src/chrome/hook.js`): só o que a página pede por JavaScript |
-| Inserir scripts, `navigator.userAgent` | API `userScripts` (precisa do interruptor acima); o CSP sai pelo `declarativeNetRequest` |
+| Inserir scripts, `navigator` do user-agent (`userAgent`, `platform`, `vendor`, `userAgentData`) | API `userScripts` (precisa do interruptor acima); o CSP sai pelo `declarativeNetRequest` |
 | Aviso de bloqueio | `webRequest.onErrorOccurred` (`ERR_BLOCKED_BY_CLIENT`), confirmado contra as nossas regras |
 | Coluna **Regras** do painel do DevTools | Bloqueios confirmados como acima; as demais regras o motor prevê (`webRequest` só observando) e aparecem com borda tracejada, como "prevista" |
 

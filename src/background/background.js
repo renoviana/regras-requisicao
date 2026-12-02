@@ -90,7 +90,31 @@ function updateBadge() {
   const n = activeRules().length;
   browser.browserAction.setBadgeBackgroundColor({ color: state.enabled ? '#1f6feb' : '#6e7681' });
   browser.browserAction.setBadgeText({ text: state.enabled ? (n ? String(n) : '') : 'OFF' });
+  badgeUATodas().catch(() => {});
 }
+
+// ---------- badge "UA" por aba ----------
+// Onde uma regra de user-agent vale para a página da aba, o ícone mostra "UA" (no lugar do número de regras) e o
+// título diz qual. Recalculado ao navegar e quando as regras mudam.
+function badgeUA(tabId, url) {
+  if (!Number.isInteger(tabId) || tabId < 0) return;
+  const r = globalThis.FRRUserAgent.efetiva(activeRules(), url);
+  const acao = browser.browserAction;
+  try {
+    Promise.resolve(acao.setBadgeText({ tabId, text: r ? 'UA' : null })).catch(() => {});
+    Promise.resolve(acao.setTitle({ tabId, title: r ? `Regras de Requisição · User-Agent: ${r.preset || r.name}` : null })).catch(() => {});
+  } catch (e) {
+    /* aba fechada no meio */
+  }
+}
+
+async function badgeUATodas() {
+  for (const t of await browser.tabs.query({})) badgeUA(t.id, t.url);
+}
+
+browser.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.url || info.status) badgeUA(tabId, tab.url);
+});
 
 async function syncPageScripts() {
   const rules = activeRules().filter((r) => PAGE_TYPES.includes(r.type));

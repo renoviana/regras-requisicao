@@ -1,7 +1,7 @@
 # Seletor de user-agent no popup
 
 **Data:** 2026-12-02
-**Status:** Proposto, aguardando aprovação
+**Status:** Implementado em 2026-12-02 (versão 0.8.0)
 
 ## Projetos Afetados
 
@@ -121,6 +121,17 @@ Popup ─▶ "Recarregar a aba" ─▶ tabs.reload
 
 ---
 
+### Mudanças em relação ao plano (na implementação)
+
+- **Sem seção Avançado:** `platform`, `vendor`, `oscpu` e Client Hints saem da própria string do user-agent
+  (`C.perfilDoUA`), para toda regra de user-agent, manual ou do seletor, e para as predefinições próprias. Nada de
+  campo novo na regra.
+- **A primeira regra de user-agent que casa vence** também no header do Firefox (antes valia a última ali e a
+  primeira na página e no Chrome).
+- **Host com porta:** o alcance "Só este site" usa o host com a porta (`localhost:3000`), como o campo `host` das
+  condições.
+- Em vez de um grupo próprio, as regras do seletor aparecem na lista das opções com a marca **seletor**.
+
 ## 6. Testes
 
 - **`tests/useragent.test.js`:** aplicar por site e geral, site vencendo a geral, voltar ao padrão apagando a regra,
@@ -139,12 +150,12 @@ Popup ─▶ "Recarregar a aba" ─▶ tabs.reload
 
 ## 7. Checklist
 
-- [ ] `useragent.js`, predefinições atualizadas e testes
-- [ ] Popup com a seção User-Agent e recarregar
-- [ ] Coerência: `navigator` e Client Hints nos dois navegadores
-- [ ] Opções: grupo do seletor, predefinições próprias e seção Avançado
-- [ ] Badge "UA" nos dois navegadores
-- [ ] README e `CLAUDE.md`
+- [x] `useragent.js`, predefinições atualizadas e testes
+- [x] Popup com a seção User-Agent e recarregar
+- [x] Coerência: `navigator` e Client Hints nos dois navegadores
+- [x] Opções: marca "seletor" na lista e predefinições próprias (a seção Avançado virou dedução automática, ver abaixo)
+- [x] Badge "UA" nos dois navegadores
+- [x] README e `CLAUDE.md`
 - [ ] Conferência manual no Firefox e no Chrome
 - [ ] `npm test` e `npm run lint` passando
 - [ ] Um commit na `main`, depois do editor de cookies

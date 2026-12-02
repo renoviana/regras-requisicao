@@ -255,7 +255,12 @@
       case 'userAgent':
         if (rule.userAgent) {
           variants.forEach((v) => out.push({
-            action: { type: 'modifyHeaders', requestHeaders: [{ header: 'user-agent', operation: 'set', value: rule.userAgent }] },
+            action: {
+              type: 'modifyHeaders',
+              requestHeaders: C.uaHeaderOps(rule.userAgent).map((op) => (op.action === 'remove'
+                ? { header: op.name.toLowerCase(), operation: 'remove' }
+                : { header: op.name.toLowerCase(), operation: 'set', value: op.value })),
+            },
             condition: condition(v),
           }));
         }
@@ -321,20 +326,27 @@
 
   // Roda no mundo da página. Precisa ser autocontida: vai para o código do userScript via toString().
   /* eslint-disable */
-  function runner(rule, scripts, fns) {
+  function runner(rule, scripts, fns, antes, perfil) {
     var C = globalThis.FRRCore;
     try { delete globalThis.FRRCore; } catch (e) { /* ignora */ }
     if (!C) return;
     var top;
     try { top = window.top.location.href; } catch (e) { top = location.href; }
-    if (!C.matchRule(rule, { url: location.href, pageUrl: top })) return;
+    var ctx = { url: location.href, pageUrl: top };
+    if (!C.matchRule(rule, ctx)) return;
     if (rule.type === 'userAgent') {
-      var ua = rule.userAgent;
-      var appVersion = ua.replace(/^Mozilla\//, '');
-      try {
-        Object.defineProperty(navigator, 'userAgent', { get: function () { return ua; }, configurable: true });
-        Object.defineProperty(navigator, 'appVersion', { get: function () { return appVersion; }, configurable: true });
-      } catch (e) { console.warn('[regras] navigator.userAgent:', e); }
+      // Uma regra de user-agent mais acima na lista que também casa é a que vale.
+      for (var k = 0; k < antes.length; k++) if (C.matchRule(antes[k], ctx)) return;
+      var def = function (nome, valor) {
+        try {
+          Object.defineProperty(navigator, nome, { get: function () { return valor; }, configurable: true });
+        } catch (e) { console.warn('[regras] navigator.' + nome + ':', e); }
+      };
+      def('userAgent', rule.userAgent);
+      def('appVersion', rule.userAgent.replace(/^Mozilla\//, ''));
+      if (perfil.platform != null) def('platform', perfil.platform);
+      if (perfil.vendor != null) def('vendor', perfil.vendor);
+      def('userAgentData', perfil.clientHints ? C.dadosUA(perfil.clientHints) : undefined);
       return;
     }
     var root = function () { return document.head || document.documentElement; };
@@ -369,14 +381,24 @@
   }
   /* eslint-enable */
 
-  /** Código do userScript de uma regra insertScript/userAgent (depois do core.js na mesma injeção). */
-  function userScriptCode(rule) {
+  function paraMatch(rule) {
     rule = C.normalizeRule(rule);
-    const match = { type: rule.type, name: rule.name, userAgent: rule.userAgent, conditions: rule.conditions, match: rule.match, exclusions: rule.exclusions, filters: {} };
+    return { type: rule.type, name: rule.name, userAgent: rule.userAgent, conditions: rule.conditions, match: rule.match, exclusions: rule.exclusions, filters: {} };
+  }
+
+  /**
+   * Código do userScript de uma regra insertScript/userAgent (depois do core.js na mesma injeção). `antes`: as regras
+   * de user-agent acima desta na lista (a primeira que casa vence).
+   */
+  function userScriptCode(rule, antes) {
+    rule = C.normalizeRule(rule);
+    const match = paraMatch(rule);
+    const perfil = rule.type === 'userAgent' ? C.perfilDoUA(rule.userAgent) : {};
     const scripts = rule.type === 'insertScript' ? (rule.scripts || []).filter((s) => s && s.value) : [];
     const meta = scripts.map((s) => ({ kind: s.kind, source: s.source, runAt: s.runAt, value: s.kind === 'js' && s.source !== 'url' ? null : s.value }));
     const fns = scripts.map((s) => (s.kind === 'js' && s.source !== 'url' ? `function () {\n${s.value}\n}` : 'null'));
-    return `(${runner.toString()})(${JSON.stringify(match)}, ${JSON.stringify(meta)}, [${fns.join(',\n')}]);`;
+    const anteriores = rule.type === 'userAgent' ? (antes || []).filter((r) => r && r.type === 'userAgent' && r.userAgent).map(paraMatch) : [];
+    return `(${runner.toString()})(${JSON.stringify(match)}, ${JSON.stringify(meta)}, [${fns.join(',\n')}], ${JSON.stringify(anteriores)}, ${JSON.stringify(perfil)});`;
   }
 
   // ---------- avisos para a página de opções ----------

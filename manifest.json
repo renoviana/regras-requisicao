@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Regras de Requisição",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Redireciona, reescreve, bloqueia, atrasa e modifica requisições e respostas HTTP, headers, user-agent e injeta scripts.",
   "browser_specific_settings": {
     "gecko": {
@@ -29,6 +29,7 @@
       "src/common/engine.js",
       "src/common/syncmerge.js",
       "src/common/cookies.js",
+      "src/common/useragent.js",
       "src/background/sync.js",
       "src/background/background.js"
     ]

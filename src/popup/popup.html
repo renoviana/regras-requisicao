@@ -14,6 +14,14 @@
     .empty { padding: 18px 14px; }
     footer { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
     footer button { flex: 1; }
+    .ua { padding: 10px 14px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+    .ua-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .ua-topo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ua-alcance { display: flex; gap: 4px; }
+    .ua-alcance button { flex: 1; padding: 4px 8px; }
+    .ua-alcance button.ativo { border-color: var(--accent); color: var(--accent); }
+    .ua-alcance button:disabled { opacity: .5; cursor: default; }
+    .ua [hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -22,11 +30,23 @@
     <label class="muted" style="display:flex;gap:8px;align-items:center">Ativo <input type="checkbox" class="switch" id="enabled"></label>
   </header>
   <ul id="list"></ul>
+  <section class="ua" aria-labelledby="uaTitulo">
+    <div class="ua-topo"><strong id="uaTitulo">User-Agent</strong><span class="muted" id="uaAtual"></span></div>
+    <div class="ua-alcance" role="group" aria-label="Alcance">
+      <button type="button" data-alcance="site" id="uaSite">Só este site</button>
+      <button type="button" data-alcance="todos">Todos os sites</button>
+    </div>
+    <select id="uaPreset" aria-label="User-Agent"></select>
+    <p class="muted" id="uaAviso" hidden></p>
+    <button type="button" id="uaRecarregar" hidden>Recarregar a aba para aplicar</button>
+  </section>
   <footer>
     <button id="new" class="primary">Nova regra</button>
     <button id="manage">Gerenciar</button>
   </footer>
   <script src="../common/types.js"></script>
+  <script src="../common/core.js"></script>
+  <script src="../common/useragent.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

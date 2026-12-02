@@ -11,6 +11,8 @@ aside { width: 290px; flex: none; background: var(--panel); border-right: 1px so
 #rules li .icon { width: 18px; text-align: center; color: var(--muted); }
 #rules li .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #rules li.off .name { color: var(--muted); text-decoration: line-through; }
+#rules li .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
+.ua-proprias { display: grid; gap: 4px; margin-bottom: 6px; }
 .aside-foot { display: flex; gap: 8px; }
 .aside-foot button { flex: 1; }
 

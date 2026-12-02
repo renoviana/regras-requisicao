@@ -204,8 +204,102 @@
     return null;
   }
 
+  // ---------- user-agent coerente ----------
+  // Trocar só o header e o navigator.userAgent deixa rastros: navigator.platform/vendor/oscpu, os headers de Client
+  // Hints (Sec-CH-UA*) e o navigator.userAgentData dizem o navegador de verdade. O perfil sai da própria string.
+  const CH_BASICOS = ['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform'];
+  const CH_ALTA_ENTROPIA = ['sec-ch-ua-full-version-list', 'sec-ch-ua-full-version', 'sec-ch-ua-arch', 'sec-ch-ua-bitness',
+    'sec-ch-ua-model', 'sec-ch-ua-platform-version', 'sec-ch-ua-wow64', 'sec-ch-ua-form-factors'];
+
+  /**
+   * {platform, vendor, oscpu, clientHints} para o user-agent. null = não mexe; oscpu undefined = a propriedade some
+   * (só o Firefox tem); clientHints null = o navegador da string não manda Client Hints (Safari, Firefox, robôs).
+   */
+  function perfilDoUA(ua) {
+    const s = String(ua || '');
+    // [navigator.platform, plataforma dos Client Hints, oscpu do Firefox, platformVersion, arquitetura]
+    let so = null;
+    if (/Windows NT/.test(s)) so = ['Win32', 'Windows', 'Windows NT 10.0; Win64; x64', '15.0.0', 'x86'];
+    else if (/Android/.test(s)) so = ['Linux armv81', 'Android', 'Linux armv81', '14.0.0', 'arm'];
+    else if (/iPhone/.test(s)) so = ['iPhone', 'iOS', undefined, '', ''];
+    else if (/iPad/.test(s)) so = ['iPad', 'iOS', undefined, '', ''];
+    else if (/Macintosh|Mac OS X/.test(s)) so = ['MacIntel', 'macOS', 'Intel Mac OS X 10.15', '15.0.0', 'arm'];
+    else if (/CrOS/.test(s)) so = ['Linux x86_64', 'Chrome OS', 'Linux x86_64', '16000.0.0', 'x86'];
+    else if (/Linux|X11/.test(s)) so = ['Linux x86_64', 'Linux', 'Linux x86_64', '6.0.0', 'x86'];
+    const firefox = /Firefox\/\d+/.test(s) && !/Seamonkey/i.test(s);
+    const webkitIos = /CriOS|FxiOS|EdgiOS/.test(s) || (so && so[1] === 'iOS');
+    const chrome = /Chrome\/(\d+)/.exec(s);
+    const marca = /Edg\/(\d+)/.exec(s) ? ['Microsoft Edge', /Edg\/(\d+)/.exec(s)[1]]
+      : /OPR\/(\d+)/.exec(s) ? ['Opera', /OPR\/(\d+)/.exec(s)[1]]
+        : chrome ? ['Google Chrome', chrome[1]] : null;
+    let vendor = null;
+    let clientHints = null;
+    if (firefox) vendor = '';
+    else if (chrome && !webkitIos) vendor = 'Google Inc.';
+    else if (/AppleWebKit/.test(s) && /Safari/.test(s)) vendor = 'Apple Computer, Inc.';
+    if (chrome && marca && so && !webkitIos && !firefox) {
+      clientHints = {
+        brands: [{ brand: marca[0], version: marca[1] }, { brand: 'Chromium', version: chrome[1] }, { brand: 'Not_A Brand', version: '24' }],
+        mobile: /Mobile/.test(s),
+        platform: so[1],
+        platformVersion: so[3],
+        architecture: so[4],
+        fullVersion: marca[1] + '.0.0.0',
+      };
+    }
+    return {
+      platform: so ? so[0] : null,
+      vendor,
+      oscpu: !so ? null : firefox ? so[2] : undefined,
+      clientHints,
+    };
+  }
+
+  /** Operações (as de modifyHeaders) do header User-Agent e dos Client Hints coerentes com ele. */
+  function uaHeaderOps(ua) {
+    const ch = perfilDoUA(ua).clientHints;
+    const ops = [{ action: 'set', name: 'User-Agent', value: String(ua) }];
+    for (const n of CH_ALTA_ENTROPIA) ops.push({ action: 'remove', name: n });
+    if (!ch) return ops.concat(CH_BASICOS.map((n) => ({ action: 'remove', name: n })));
+    return ops.concat([
+      { action: 'set', name: 'Sec-CH-UA', value: ch.brands.map((b) => `"${b.brand}";v="${b.version}"`).join(', ') },
+      { action: 'set', name: 'Sec-CH-UA-Mobile', value: ch.mobile ? '?1' : '?0' },
+      { action: 'set', name: 'Sec-CH-UA-Platform', value: `"${ch.platform}"` },
+    ]);
+  }
+
+  /**
+   * Objeto para navigator.userAgentData. `resolver` cria a Promise de getHighEntropyValues (o Firefox precisa de uma
+   * Promise da página).
+   */
+  function dadosUA(ch, resolver) {
+    const resolve = resolver || ((v) => Promise.resolve(v));
+    const basico = () => ({ brands: ch.brands.map((b) => Object.assign({}, b)), mobile: ch.mobile, platform: ch.platform });
+    const extra = {
+      fullVersionList: ch.brands.map((b) => ({ brand: b.brand, version: b.brand === 'Not_A Brand' ? b.version + '.0.0.0' : ch.fullVersion })),
+      uaFullVersion: ch.fullVersion,
+      platformVersion: ch.platformVersion,
+      architecture: ch.architecture,
+      bitness: ch.mobile ? '' : '64',
+      model: '',
+      wow64: false,
+      formFactors: [ch.mobile ? 'Mobile' : 'Desktop'],
+    };
+    return Object.assign(basico(), {
+      getHighEntropyValues(pedidos) {
+        const out = basico();
+        for (const k of pedidos || []) if (k in extra) out[k] = extra[k];
+        return resolve(out);
+      },
+      toJSON() {
+        return basico();
+      },
+    });
+  }
+
   const api = {
     matchSource, applyGroups, transformBody, deepMerge, normalizeRule, matchRule, matchCondition, matchExclusion,
+    perfilDoUA, uaHeaderOps, dadosUA,
   };
   root.FRRCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

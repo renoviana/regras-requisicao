@@ -133,14 +133,16 @@
   function evaluateRequestHeaders(rules, details, aplicadas) {
     let headers = details.requestHeaders || [];
     let changed = false;
+    let uaFeito = false; // a primeira regra de user-agent da lista vence, como na página e no Chrome
     const ctx = ctxOf(details);
     for (const r of on(rules)) {
       if (r.type === 'headers' && r.request && r.request.length && C.matchRule(r, ctx)) {
         headers = modifyHeaders(headers, r.request);
         changed = true;
         if (aplicadas) aplicadas.push(resumo(r));
-      } else if (r.type === 'userAgent' && r.userAgent && C.matchRule(r, ctx)) {
-        headers = modifyHeaders(headers, [{ action: 'set', name: 'User-Agent', value: r.userAgent }]);
+      } else if (r.type === 'userAgent' && r.userAgent && !uaFeito && C.matchRule(r, ctx)) {
+        headers = modifyHeaders(headers, C.uaHeaderOps(r.userAgent));
+        uaFeito = true;
         changed = true;
         if (aplicadas) aplicadas.push(resumo(r));
       }

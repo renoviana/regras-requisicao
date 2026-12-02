@@ -14,6 +14,7 @@ let rules = [];
 let selectedId = null;
 let draft = null; // cópia em edição da regra selecionada
 let dirty = false;
+let uaPresets = []; // predefinições próprias de user-agent (storage uaPresets), também usadas pelo seletor do popup
 // Só na versão do Chrome: avisos por regra (compile.js) e o estado vindo do background.
 const PLATFORM = globalThis.FRRPlatform || null;
 let platformStatus = {};
@@ -103,7 +104,8 @@ function renderList() {
       class: [r.id === selectedId ? 'sel' : '', r.enabled === false ? 'off' : ''].join(' '),
       title: (TYPES[r.type] || {}).label,
       onclick: () => select_(r.id),
-    }, h('span', { class: 'icon' }, (TYPES[r.type] || {}).icon || '•'), h('span', { class: 'name' }, r.name), sw));
+    }, h('span', { class: 'icon' }, (TYPES[r.type] || {}).icon || '•'), h('span', { class: 'name' }, r.name),
+    r.origem === 'seletor' ? h('span', { class: 'tag', title: 'Criada pelo seletor de user-agent do popup' }, 'seletor') : null, sw));
   }
 }
 
@@ -271,12 +273,37 @@ function typeSection(rule) {
       return [section('Headers da requisição', headerOps(rule.request)), section('Headers da resposta', headerOps(rule.response))];
     case 'userAgent': {
       const input = text(rule, 'userAgent', { placeholder: 'Mozilla/5.0 …' });
-      return section('User-Agent',
-        field('Dispositivo', select(rule, 'preset', [['', 'Personalizado'], ...USER_AGENTS.map(([n]) => [n, n])], () => {
-          const found = USER_AGENTS.find(([n]) => n === rule.preset);
+      const todas = [...USER_AGENTS, ...uaPresets.map((p) => [p.label, p.userAgent])];
+      const proprias = h('div', { class: 'ua-proprias' }, uaPresets.length ? uaPresets.map((p) => h('div', { class: 'row' },
+        h('span', { class: 'grow', title: p.userAgent }, p.label),
+        h('button', {
+          class: 'danger', title: 'Excluir a predefinição', 'aria-label': `Excluir ${p.label}`,
+          onclick: async () => {
+            uaPresets = uaPresets.filter((x) => x.id !== p.id);
+            await browser.storage.local.set({ uaPresets });
+            renderEditor();
+          },
+        }, '✕'))) : h('div', { class: 'muted' }, 'Nenhuma ainda.'));
+      const nomeNovo = h('input', { type: 'text', placeholder: 'Nome (ex.: Meu Android)', 'aria-label': 'Nome da predefinição' });
+      const msg = h('div', { class: 'muted' }, 'Aparecem no seletor de user-agent do popup e na lista Dispositivo.');
+      const salvar = h('button', {
+        onclick: async () => {
+          const valor = String(rule.userAgent || '').trim();
+          if (!valor) { msg.textContent = 'Preencha o Valor antes de salvar.'; return; }
+          if (uaPresets.some((p) => p.userAgent === valor) || USER_AGENTS.some(([, v]) => v === valor)) { msg.textContent = 'Esse user-agent já está na lista.'; return; }
+          uaPresets = uaPresets.concat([{ id: (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()), label: nomeNovo.value.trim() || 'Personalizado', userAgent: valor }]);
+          await browser.storage.local.set({ uaPresets });
+          renderEditor();
+        },
+      }, 'Salvar o valor como predefinição');
+      return [section('User-Agent',
+        field('Dispositivo', select(rule, 'preset', [['', 'Personalizado'], ...todas.map(([n]) => [n, n])], () => {
+          const found = todas.find(([n]) => n === rule.preset);
           if (found) { rule.userAgent = found[1]; input.value = found[1]; }
         })),
-        field('Valor', input, 'Troca o header User-Agent e o navigator.userAgent da página.'));
+        field('Valor', input, 'Troca o header User-Agent e o navigator.userAgent, e deixa o resto coerente com o navegador do valor: navigator.platform, vendor e userAgentData, e os headers Sec-CH-UA (Client Hints). Com várias regras de user-agent, vale a primeira da lista que casa.'),
+        rule.origem === 'seletor' ? h('div', { class: 'muted' }, 'Criada pelo seletor de user-agent do popup: para trocar ou voltar ao padrão, use o popup.') : null),
+      section('Predefinições próprias', proprias, h('div', { class: 'row' }, nomeNovo, salvar), msg)];
     }
     case 'insertScript':
       return section('Scripts',
@@ -619,6 +646,7 @@ function platformSection(rule) {
   }
   renderTypeList();
   setupSync();
+  uaPresets = (await browser.storage.local.get({ uaPresets: [] })).uaPresets || [];
   await loadRules();
   renderList();
   renderEditor();

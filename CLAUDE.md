@@ -23,6 +23,7 @@ node --test tests/engine.test.js                       # um arquivo
 node --test --test-name-pattern="matchSource" tests/engine.test.js
 node tests/ui/options.ui.js                            # página de opções no Chromium, com browser.* falso
 node tests/ui/devtools.ui.js                           # painel do DevTools, com a API de DevTools simulada
+node tests/ui/popup.ui.js                              # popup (seletor de user-agent), com browser.* falso
 node scripts/build-chrome.js && node tests/ui/chrome.e2e.js   # e2e do Chrome contra um servidor local
 ```
 
@@ -79,7 +80,17 @@ O Chrome não decide cada requisição em JS, então `src/chrome/` substitui o b
   `types.js` mudar).
 - O build concatena `core.js` + `hook.js` em `hook.bundle.js` (o Chrome injeta um arquivo uma vez só por frame) e copia
   a `version` do `manifest.json` raiz para o manifest do Chrome.
-- Inserir scripts e `navigator.userAgent` usam a API `userScripts`. Sincronização ainda não existe no Chrome.
+- Inserir scripts e o `navigator` do user-agent usam a API `userScripts`. Sincronização ainda não existe no Chrome.
+
+### User-agent
+
+- `C.perfilDoUA` (`core.js`) deduz da string do user-agent o `platform`, `vendor`, `oscpu` e os Client Hints; o motor
+  (`uaHeaderOps`), o `compile.js` (DNR e userScript) e o `boot.js` usam o mesmo perfil. A primeira regra de
+  user-agent da lista que casa vence nos três caminhos (no userScript do Chrome, cada regra recebe as de cima em
+  `antes`).
+- O seletor do popup (`src/common/useragent.js`) só cria e apaga regras comuns de user-agent marcadas
+  `origem: 'seletor'` (`uaAlcance`, `uaHost`); não há estado próprio. O host do alcance "site" inclui a porta, como o
+  campo `host` das condições. Predefinições próprias ficam em `storage.local.uaPresets` (não sincronizam).
 - O painel do DevTools é o mesmo nos dois. No Chrome, `src/chrome/background.js` atende a porta `frr-devtools` e os
   pedidos do painel; como o DNR não diz qual regra agiu, só os bloqueios (pelo `onErrorOccurred`) são confirmados e
   as demais regras vão com `prevista: true`. O `getContent` do HAR no Chrome só tem callback (`lerConteudo` no

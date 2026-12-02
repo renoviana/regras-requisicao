@@ -106,8 +106,17 @@ test('query param, headers, user-agent e CSP', () => {
     requestHeaders: [{ header: 'Authorization', operation: 'set', value: 't' }, { header: 'Accept', operation: 'append', value: 'a' }],
     responseHeaders: [{ header: 'X-Frame-Options', operation: 'remove' }],
   });
+  // User-agent sem navegador conhecido: os Client Hints saem todos.
   const ua = P.compileRule(rule('userAgent', [cond('*', { operator: 'wildcard' })], { userAgent: 'UA' }))[0];
-  assert.deepEqual(ua.action.requestHeaders, [{ header: 'user-agent', operation: 'set', value: 'UA' }]);
+  assert.deepEqual(ua.action.requestHeaders[0], { header: 'user-agent', operation: 'set', value: 'UA' });
+  assert.ok(['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform', 'sec-ch-ua-full-version-list']
+    .every((n) => ua.action.requestHeaders.some((x) => x.header === n && x.operation === 'remove')));
+  // Posando de Chrome: Client Hints coerentes.
+  const chrome = P.compileRule(rule('userAgent', [cond('*', { operator: 'wildcard' })], { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36' }))[0];
+  const setados = Object.fromEntries(chrome.action.requestHeaders.filter((x) => x.operation === 'set').map((x) => [x.header, x.value]));
+  assert.equal(setados['sec-ch-ua'], '"Google Chrome";v="143", "Chromium";v="143", "Not_A Brand";v="24"');
+  assert.equal(setados['sec-ch-ua-mobile'], '?0');
+  assert.equal(setados['sec-ch-ua-platform'], '"Windows"');
   const csp = P.compileRule(rule('insertScript', [cond('x')], { relaxCsp: true, scripts: [] }))[0];
   assert.deepEqual(csp.condition.resourceTypes, ['main_frame', 'sub_frame']);
   assert.equal(P.compileRule(rule('insertScript', [cond('x')], { relaxCsp: false, scripts: [] })).length, 0);
@@ -148,6 +157,33 @@ test('userScriptCode é JS válido e só roda onde a regra casa', () => {
   };
   assert.equal(run('https://meusite.com/x'), 1);
   assert.equal(run('https://outro.com/'), undefined);
+});
+
+test('userScriptCode do user-agent: navigator coerente e a primeira regra que casa vence', () => {
+  const C = require('../src/common/core.js');
+  const vm = require('node:vm');
+  const roda = (r, antes) => {
+    const navigator = { userAgent: 'real', platform: 'real', vendor: 'real' };
+    const ctx = { navigator, location: { href: 'https://site.com/' }, window: {}, console, Promise };
+    ctx.window.top = ctx.window;
+    ctx.window.top.location = ctx.location;
+    ctx.globalThis = ctx;
+    ctx.FRRCore = C;
+    vm.runInNewContext(P.userScriptCode(r, antes), ctx);
+    return navigator;
+  };
+  const ch = rule('userAgent', [cond('site.com')], { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36' });
+  const n = roda(ch, []);
+  assert.equal(n.userAgent, ch.userAgent);
+  assert.equal(n.platform, 'Win32');
+  assert.equal(n.vendor, 'Google Inc.');
+  assert.equal(n.userAgentData.platform, 'Windows');
+  assert.equal(n.userAgentData.brands[0].brand, 'Google Chrome');
+  const safari = roda(rule('userAgent', [cond('site.com')], { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15' }), []);
+  assert.equal(safari.userAgentData, undefined);
+  assert.equal(safari.vendor, 'Apple Computer, Inc.');
+  const acima = rule('userAgent', [cond('site')], { userAgent: 'outro' });
+  assert.equal(roda(ch, [acima]).userAgent, 'real', 'uma regra acima que casa vence');
 });
 
 test('countGroups e toSubstitution', () => {

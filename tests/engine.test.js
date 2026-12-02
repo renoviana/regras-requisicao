@@ -89,6 +89,40 @@ test('headers de requisição e user-agent', () => {
   assert.equal(E.evaluateRequestHeaders(rules.slice(0, 1), { url: 'https://y/', requestHeaders: [] }), null);
 });
 
+test('user-agent: Client Hints coerentes e a primeira regra que casa vence', () => {
+  const det = { url: 'https://site.com/', type: 'xmlhttprequest', requestHeaders: [
+    { name: 'User-Agent', value: 'real' }, { name: 'sec-ch-ua', value: '"Firefox"' }, { name: 'Sec-CH-UA-Full-Version-List', value: 'x' },
+  ] };
+  const chrome = rule('userAgent', src('contains', 'site'), { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36' });
+  const safari = rule('userAgent', src('contains', 'site'), { id: 's', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1' });
+  const aplicadas = [];
+  const h = Object.fromEntries(E.evaluateRequestHeaders([chrome, safari], det, aplicadas).map((x) => [x.name.toLowerCase(), x.value]));
+  assert.equal(h['user-agent'], chrome.userAgent, 'a primeira da lista vence');
+  assert.equal(h['sec-ch-ua'], '"Google Chrome";v="143", "Chromium";v="143", "Not_A Brand";v="24"');
+  assert.equal(h['sec-ch-ua-platform'], '"Windows"');
+  assert.equal(h['sec-ch-ua-full-version-list'], undefined, 'alta entropia sai');
+  assert.deepEqual(aplicadas.map((r) => r.id), ['userAgent']);
+  const s = Object.fromEntries(E.evaluateRequestHeaders([safari], det).map((x) => [x.name.toLowerCase(), x.value]));
+  assert.equal(s['sec-ch-ua'], undefined, 'Safari não manda Client Hints');
+});
+
+test('perfilDoUA', () => {
+  const p = (ua) => C.perfilDoUA(ua);
+  assert.equal(p('Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36').clientHints.mobile, true);
+  assert.equal(p('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0').clientHints.brands[0].brand, 'Microsoft Edge');
+  const ff = p('Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0');
+  assert.deepEqual([ff.platform, ff.vendor, ff.oscpu, ff.clientHints], ['Linux x86_64', '', 'Linux x86_64', null]);
+  assert.equal('oscpu' in p('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36') && p('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36').oscpu, undefined, 'Chrome não tem oscpu');
+  assert.deepEqual(p('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'), { platform: null, vendor: null, oscpu: null, clientHints: null });
+  const d = C.dadosUA(p('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36').clientHints);
+  assert.equal(JSON.stringify(d), '{"brands":[{"brand":"Google Chrome","version":"143"},{"brand":"Chromium","version":"143"},{"brand":"Not_A Brand","version":"24"}],"mobile":false,"platform":"Windows"}');
+  return d.getHighEntropyValues(['platformVersion', 'uaFullVersion', 'x']).then((v) => {
+    assert.equal(v.platformVersion, '15.0.0');
+    assert.equal(v.uaFullVersion, '143.0.0.0');
+    assert.equal('x' in v, false);
+  });
+});
+
 test('headers de resposta, content-type e CSP', () => {
   const rules = [
     rule('headers', src('contains', 'x'), { response: [{ action: 'set', name: 'Access-Control-Allow-Origin', value: '*' }] }),

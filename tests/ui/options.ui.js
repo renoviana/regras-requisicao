@@ -73,6 +73,25 @@ const SHIM = `
     && fora.startsWith('Casa') && segunda.startsWith('Casa') && ultima.conditions.length === 2
     && ultima.exclusions[0].scope === 'page' && ultima.exclusions[0].value === 'xpto' && ultima.notify === true;
   console.log(`caso xpto: ${casoOk ? 'ok' : 'FALHOU'} | ${noXpto} | ${fora} | ${segunda}`);
+
+  // Predefinições próprias de user-agent (também aparecem no seletor do popup).
+  await page.click('#rules li:has-text("User-Agent")');
+  const uaSec = page.locator('#editor section:has(h3:text-is("Predefinições próprias"))');
+  await uaSec.locator('input[type=text]').fill('Meu UA');
+  await uaSec.locator('button:has-text("Salvar o valor como predefinição")').click();
+  await page.waitForTimeout(100);
+  const presets = await page.evaluate(() => window.__store.uaPresets);
+  const naLista = await page.$$eval('#editor select option', (os) => os.map((o) => o.textContent));
+  await page.locator('#editor section:has(h3:text-is("Predefinições próprias"))').locator('button:has-text("Salvar o valor")').click();
+  await page.waitForTimeout(100);
+  const repetida = await page.locator('#editor section:has(h3:text-is("Predefinições próprias")) .muted').last().textContent();
+  await page.locator('#editor section:has(h3:text-is("Predefinições próprias")) button[aria-label="Excluir Meu UA"]').click();
+  await page.waitForTimeout(100);
+  const depois = await page.evaluate(() => window.__store.uaPresets);
+  const uaOk = presets && presets.length === 1 && presets[0].label === 'Meu UA' && presets[0].userAgent === 'UA'
+    && naLista.includes('Meu UA') && repetida.includes('já está') && depois.length === 0;
+  console.log(`predefinições próprias de user-agent: ${uaOk ? 'ok' : 'FALHOU'} | ${JSON.stringify(presets)} | ${repetida}`);
+  if (!uaOk) falhas++;
   if (!casoOk) falhas++;
 
   // Aviso de bloqueio (toast.js) numa página comum.

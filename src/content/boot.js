@@ -35,8 +35,20 @@ function frrBoot(cfg) {
       const nav = window.navigator.wrappedJSObject;
       const value = ua.userAgent;
       const appVersion = value.replace(/^Mozilla\//, '');
-      Object.defineProperty(nav, 'userAgent', { get: exportFunction(() => value, window), configurable: true });
-      Object.defineProperty(nav, 'appVersion', { get: exportFunction(() => appVersion, window), configurable: true });
+      const def = (nome, valor) => Object.defineProperty(nav, nome, { get: exportFunction(() => valor, window), configurable: true });
+      def('userAgent', value);
+      def('appVersion', appVersion);
+      // Coerência com o user-agent (C.perfilDoUA): plataforma, fabricante, oscpu e, posando de Chrome/Edge, o
+      // navigator.userAgentData, que o Firefox não tem.
+      const perfil = C.perfilDoUA(value);
+      if (perfil.platform != null) def('platform', perfil.platform);
+      if (perfil.vendor != null) def('vendor', perfil.vendor);
+      if (perfil.oscpu !== null) def('oscpu', perfil.oscpu);
+      if (perfil.clientHints) {
+        const PaginaPromise = window.wrappedJSObject.Promise;
+        const dados = C.dadosUA(perfil.clientHints, (v) => PaginaPromise.resolve(cloneInto(v, window)));
+        def('userAgentData', cloneInto(dados, window, { cloneFunctions: true }));
+      }
     } catch (e) {
       console.warn('[regras] não consegui trocar navigator.userAgent:', e);
     }

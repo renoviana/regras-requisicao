@@ -8,7 +8,7 @@
  */
 'use strict';
 
-importScripts('/src/common/core.js', '/src/common/engine.js', '/src/common/cookies.js', '/src/chrome/compile.js');
+importScripts('/src/common/core.js', '/src/common/engine.js', '/src/common/cookies.js', '/src/common/useragent.js', '/src/chrome/compile.js');
 
 const C = self.FRRCore;
 const E = self.FRREngine;
@@ -89,6 +89,7 @@ async function syncUserScripts() {
   if (available) {
     const core = await getCoreSource();
     await chrome.userScripts.unregister();
+    const uas = activeRules().filter((r) => r.type === 'userAgent' && r.userAgent);
     const list = activeRules()
       .filter((r) => (r.type === 'insertScript' && (r.scripts || []).some((s) => s && s.value)) || (r.type === 'userAgent' && r.userAgent))
       .map((r) => ({
@@ -97,7 +98,7 @@ async function syncUserScripts() {
         allFrames: true,
         runAt: 'document_start',
         world: 'MAIN',
-        js: [{ code: core + '\n' + P.userScriptCode(r) }],
+        js: [{ code: core + '\n' + P.userScriptCode(r, uas.slice(0, uas.indexOf(r))) }],
       }));
     if (list.length) await chrome.userScripts.register(list);
   }
@@ -108,7 +109,31 @@ function updateBadge() {
   const n = activeRules().length;
   chrome.action.setBadgeBackgroundColor({ color: state.enabled ? '#1f6feb' : '#6e7681' });
   chrome.action.setBadgeText({ text: state.enabled ? (n ? String(n) : '') : 'OFF' });
+  badgeUATodas().catch(() => {});
 }
+
+// ---------- badge "UA" por aba ----------
+// Onde uma regra de user-agent vale para a página da aba, o ícone mostra "UA" (no lugar do número de regras) e o
+// título diz qual. Recalculado ao navegar e quando as regras mudam.
+function badgeUA(tabId, url) {
+  if (!Number.isInteger(tabId) || tabId < 0) return;
+  const r = globalThis.FRRUserAgent.efetiva(activeRules(), url);
+  const acao = chrome.action;
+  try {
+    Promise.resolve(acao.setBadgeText({ tabId, text: r ? 'UA' : null })).catch(() => {});
+    Promise.resolve(acao.setTitle({ tabId, title: r ? `Regras de Requisição · User-Agent: ${r.preset || r.name}` : 'Regras de Requisição' })).catch(() => {});
+  } catch (e) {
+    /* aba fechada no meio */
+  }
+}
+
+async function badgeUATodas() {
+  for (const t of await chrome.tabs.query({})) badgeUA(t.id, t.url);
+}
+
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.url || info.status) badgeUA(tabId, tab.url);
+});
 
 async function rebuildAll() {
   await loadState();
