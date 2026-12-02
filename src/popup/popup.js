@@ -133,8 +133,64 @@ document.getElementById('new').addEventListener('click', () => {
   window.close();
 });
 
+// ---------- bloqueador (listas de filtros, só Firefox: src/background/bloqueador.js) ----------
+const BLOQUEADOR = !!globalThis.FRRListas && browser.runtime.getManifest && browser.runtime.getManifest().manifest_version === 2;
+
+function hostDoSite(url) {
+  try {
+    const u = new URL(url);
+    return /^https?:$/.test(u.protocol) ? u.hostname.toLowerCase() : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+async function configBloqueador() {
+  const { bloqueador } = await browser.storage.local.get({ bloqueador: null });
+  return bloqueador || globalThis.FRRListas.configInicial();
+}
+
+async function renderBloqueador() {
+  if (!BLOQUEADOR) return;
+  const cfg = await configBloqueador();
+  const host = hostDoSite(aba.url);
+  const r = (await browser.runtime.sendMessage({ type: 'frr-bloqueador', acao: 'aba', tabId: aba.id, url: aba.url }).catch(() => null)) || {};
+  const sites = cfg.sitesLiberados || [];
+  const liberadoPor = sites.find((d) => host === d || host.endsWith('.' + d));
+  $('bloq').hidden = false;
+  $('bloqLigado').checked = !!cfg.ligado;
+  $('bloqConta').hidden = !cfg.ligado;
+  $('bloqNum').textContent = String(r.bloqueados || 0);
+  $('bloqSite').hidden = !cfg.ligado || !host;
+  $('bloqSite').textContent = liberadoPor ? `Voltar a bloquear em ${liberadoPor}` : `Liberar ${host}`;
+  const aviso = !cfg.ligado ? 'Desligado. As listas de filtros escolhem-se nas opções (Gerenciar → Bloqueador).'
+    : liberadoPor ? 'Este site está liberado: nada é bloqueado nem escondido aqui.' : '';
+  $('bloqAviso').textContent = aviso;
+  $('bloqAviso').hidden = !aviso;
+}
+
+async function mudarBloqueador(mudar) {
+  const cfg = Object.assign(await configBloqueador(), mudar);
+  await browser.storage.local.set({ bloqueador: cfg });
+  $('bloqRecarregar').hidden = false;
+  await renderBloqueador();
+}
+
+$('bloqLigado').addEventListener('change', (e) => mudarBloqueador({ ligado: e.target.checked }));
+$('bloqSite').addEventListener('click', async () => {
+  const cfg = await configBloqueador();
+  const host = hostDoSite(aba.url);
+  const sites = cfg.sitesLiberados || [];
+  const liberadoPor = sites.find((d) => host === d || host.endsWith('.' + d));
+  await mudarBloqueador({ sitesLiberados: liberadoPor ? sites.filter((d) => d !== liberadoPor) : sites.concat([host]) });
+});
+$('bloqRecarregar').addEventListener('click', async () => {
+  await browser.tabs.reload(aba.id);
+  window.close();
+});
+
 render();
 abaAtual().then((a) => {
   aba = a;
-  return renderUA();
+  return Promise.all([renderUA(), renderBloqueador()]);
 });

@@ -31,10 +31,10 @@ const shim = (url, extra) => `
     resultados.push(ok);
     console.log(`${ok ? 'ok  ' : 'FALHOU'} ${nome}${detalhe ? ' — ' + detalhe : ''}`);
   };
-  const abrir = async (url, extra) => {
+  const abrir = async (url, extra, depois) => {
     const p = await browser.newPage();
     p.on('pageerror', (e) => erros.push(e.message));
-    await p.addInitScript(shim(url, extra));
+    await p.addInitScript(shim(url, extra) + (depois || ''));
     await p.goto(POPUP);
     await p.waitForTimeout(150);
     return p;
@@ -96,6 +96,30 @@ const shim = (url, extra) => `
   const r = await abrir('https://site.com/', { rules: [manual] });
   confere('regra manual aparece como regra', (await r.textContent('#uaAtual')) === 'regra "Minha regra"');
   await r.close();
+
+  // Bloqueador (só Firefox: manifest_version 2): contador da aba e liberar o site.
+  const bq = await abrir('https://www.loja.com.br/x', { bloqueador: Object.assign(require('../../src/common/listas.js').configInicial(), { ligado: true }) }, `
+    window.browser.runtime.getManifest = () => ({ manifest_version: 2 });
+    window.browser.runtime.sendMessage = async () => ({ ok: true, ligado: true, bloqueados: 7 });
+  `);
+  confere('bloqueador: contador e botão do site', (await bq.textContent('#bloqNum')) === '7' && (await bq.textContent('#bloqSite')) === 'Liberar www.loja.com.br');
+  await bq.click('#bloqSite');
+  await bq.waitForTimeout(150);
+  let sb = await store(bq);
+  confere('liberar o site', JSON.stringify(sb.bloqueador.sitesLiberados) === '["www.loja.com.br"]' && await bq.isVisible('#bloqRecarregar')
+    && (await bq.textContent('#bloqAviso')).includes('liberado'));
+  await bq.click('#bloqSite');
+  await bq.waitForTimeout(150);
+  sb = await store(bq);
+  confere('voltar a bloquear', sb.bloqueador.sitesLiberados.length === 0);
+  await bq.uncheck('#bloqLigado');
+  await bq.waitForTimeout(150);
+  sb = await store(bq);
+  confere('desligar pelo popup', sb.bloqueador.ligado === false && !(await bq.isVisible('#bloqConta')) && (await bq.textContent('#bloqAviso')).includes('Desligado'));
+  await bq.close();
+  const semBloq = await abrir('https://a.com/');
+  confere('sem manifest v2 (Chrome), sem seção', !(await semBloq.isVisible('#bloq')));
+  await semBloq.close();
 
   await browser.close();
   if (erros.length) console.log('erros:', erros);

@@ -21,7 +21,11 @@
     .ua-alcance button { flex: 1; padding: 4px 8px; }
     .ua-alcance button.ativo { border-color: var(--accent); color: var(--accent); }
     .ua-alcance button:disabled { opacity: .5; cursor: default; }
-    .ua [hidden] { display: none; }
+    .ua [hidden], .bloq[hidden], .bloq [hidden] { display: none; }
+    .bloq { padding: 10px 14px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+    .bloq-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .bloq-conta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .bloq-conta b { font-size: 18px; }
   </style>
 </head>
 <body>
@@ -40,6 +44,13 @@
     <p class="muted" id="uaAviso" hidden></p>
     <button type="button" id="uaRecarregar" hidden>Recarregar a aba para aplicar</button>
   </section>
+  <section class="bloq" id="bloq" aria-labelledby="bloqTitulo" hidden>
+    <div class="bloq-topo"><strong id="bloqTitulo">Bloqueador</strong><input type="checkbox" class="switch" id="bloqLigado" aria-label="Bloqueador ligado"></div>
+    <div class="bloq-conta" id="bloqConta"><span class="muted">Bloqueados nesta aba</span><b id="bloqNum">0</b></div>
+    <p class="muted" id="bloqAviso" hidden></p>
+    <button type="button" id="bloqSite">Liberar este site</button>
+    <button type="button" id="bloqRecarregar" hidden>Recarregar a aba para aplicar</button>
+  </section>
   <footer>
     <button id="new" class="primary">Nova regra</button>
     <button id="manage">Gerenciar</button>
@@ -47,6 +58,7 @@
   <script src="../common/types.js"></script>
   <script src="../common/core.js"></script>
   <script src="../common/useragent.js"></script>
+  <script src="../common/listas.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

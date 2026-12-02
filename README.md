@@ -15,6 +15,46 @@ Extensão do Firefox para criar regras sobre requisições HTTP, com os 10 tipos
 | Cancelar requisição | `{cancel: true}` |
 | Atrasar requisições | Listener bloqueante que devolve uma Promise (até 60 s) |
 
+## Bloqueador por listas de filtros (só Firefox)
+
+Bloqueia anúncios e rastreadores com as listas do uBlock Origin e da EasyList, numa implementação própria (sem código
+do uBO). Fica **desligado** até você ligar: no popup (seção **Bloqueador**) ou nas opções (**Bloqueador**, na barra
+lateral).
+
+- **Listas:** EasyList, EasyPrivacy, uBlock filters e a lista de Peter Lowe vêm ligadas; uBlock filters – Privacy e
+  EasyList Portuguese, desligadas. Dá para adicionar qualquer lista pelo endereço. Elas se atualizam sozinhas a cada
+  4 dias (ou no prazo do `! Expires:` da lista), e há **Atualizar** em cada uma.
+- **Meus filtros:** filtros seus, na mesma sintaxe.
+- **Sites liberados:** o bloqueador não age neles nem nos subdomínios. No popup, **Liberar** faz isso para o site da
+  aba.
+- **Popup:** quantos endereços foram bloqueados na aba desde a última navegação.
+- **Painel Ferramentas:** a coluna Regras mostra a lista e o filtro que bloqueou cada requisição.
+
+**Filtros de rede suportados:** `||dominio^`, `|` no início e no fim, `*`, `^`, `/regex/`, exceções `@@`, os tipos
+(`$script`, `$image`, `$stylesheet`, `$xmlhttprequest`, `$subdocument`, `$font`, `$media`, `$websocket`, `$ping`,
+`$object`, `$other` e as negações `~`), `$third-party`/`$first-party`, `$domain=`, `$method=`, `$important`,
+`$match-case`, `$badfilter` e o formato hosts (`0.0.0.0 dominio`).
+
+**Ocultar elementos:** `##seletor`, `site.com##seletor`, `exemplo.*##seletor`, exceções `#@#`, `$generichide`,
+`$specifichide` e `$elemhide`. O CSS entra com origem de usuário, que a página não sobrescreve. Os seletores
+genéricos são pedidos conforme as classes e ids que aparecem na página.
+
+**Fora desta versão:**
+- scriptlets (`##+js`), filtros procedurais (`:has-text`, `:upward`…), `#?#`, `#$#` e filtros de HTML (`##^`);
+- `$redirect`, `$removeparam`, `$csp`, `$header`, `$popup` e o bloqueio da página principal (`$document`): o filtro
+  com uma dessas opções é descartado inteiro, para não bloquear mais do que deveria. Cada lista mostra quantos filtros
+  foram ignorados e por quê (passe o mouse sobre a contagem);
+- o seletor de elemento.
+
+**Como decide:**
+- **Antes das regras:** o bloqueador roda antes das suas regras, e o que ele bloqueia não chega a elas. O aviso de
+  bloqueio no canto da página continua só para as regras de *Cancelar requisição*.
+- **Página principal:** a navegação da aba nunca é bloqueada, só os recursos da página e os frames.
+- **Terceiros:** o domínio é comparado sem a Public Suffix List completa (os dois últimos rótulos, ou três em sufixos
+  como `com.br`).
+- **Desempenho:** com as listas padrão são ~140 mil filtros, compilados em menos de meio segundo ao iniciar o
+  navegador. Cada requisição custa dezenas de microssegundos (`node tests/filtros.bench.js` mede).
+
 ## Seletor de user-agent (popup)
 
 No popup, a seção **User-Agent** troca o user-agent com um clique, sem montar regra:
@@ -102,8 +142,15 @@ npm run lint
 
 Os testes cobrem o motor (`src/common/core.js`, `src/common/engine.js`) e o hook de página (`src/page/hook.js`, num
 `vm` com `fetch`/XHR falsos). O `tests/ui/options.ui.js` abre a página de opções no Chromium (Playwright) com um
-`browser.*` falso e cria e salva uma regra de cada tipo, monta o caso "ads com exceção do xpto" e confere o aviso de bloqueio. As APIs do navegador (webRequest, filterResponseData, content scripts) não têm teste
-automático: confira no Firefox.
+`browser.*` falso e cria e salva uma regra de cada tipo, monta o caso "ads com exceção do xpto" e confere o aviso de bloqueio. O bloqueador tem um teste no Firefox de verdade, fora do `npm test`
+(precisa do Selenium: `pip install selenium`):
+
+```bash
+python tests/firefox/e2e.py
+```
+
+As demais APIs do Firefox (filterResponseData, os content scripts das regras) não têm teste automático: confira no
+navegador.
 
 ## Estrutura
 
@@ -118,6 +165,10 @@ src/background/          liga o motor ao webRequest e registra os scripts de pá
 src/background/sync.js   login com Google e sincronização pela assistant_api
 src/content/boot.js      mundo isolado: user-agent da página, inserir scripts, passa regras ao hook
 src/content/toast.js     aviso de bloqueio no canto da página
+src/common/filtros.js    bloqueador: leitura das listas, índices e decisão (sem API do navegador)
+src/common/listas.js     bloqueador: listas padrão e configuração inicial
+src/background/bloqueador.js  bloqueador: baixa e atualiza as listas, compila, decide e injeta o CSS
+src/content/cosmetico.js bloqueador: pede o CSS de ocultar elementos e acompanha classes e ids
 src/common/cookies.js    editor de cookies: validação, importar/exportar e o serviço dos dois backgrounds
 src/devtools/            painel "Ferramentas" do DevTools (requisições e cookies), nos dois navegadores
 src/page/hook.js         mundo da página: troca o corpo de fetch/XHR
@@ -154,6 +205,10 @@ início de cada listener.
 ```bash
 npm run build:chrome
 ```
+
+O **bloqueador por listas de filtros** não existe no Chrome, por decisão: no Manifest V3 as listas teriam de virar
+regras do `declarativeNetRequest`, que tem limite de regras (a EasyList sozinha passa dele). A sincronização também é
+só do Firefox.
 
 Gera `dist/chrome` (pasta para carregar) e `dist/regras-requisicao-chrome.zip`. No Chrome: `chrome://extensions` →
 ligue o **Modo do desenvolvedor** → **Carregar sem compactação** → escolha `dist/chrome`. Para **Inserir scripts**,

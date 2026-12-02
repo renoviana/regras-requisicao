@@ -112,6 +112,45 @@ const SHIM = `
   console.log(`userscript colado: ${usOk ? 'ok' : 'FALHOU'} | ${usNome} | ${usErro}`);
   if (!usOk) falhas++;
 
+  // Bloqueador (listas de filtros, só Firefox): ligar, adicionar lista, meus filtros e sites liberados.
+  const bp = await browser.newPage();
+  bp.on('pageerror', (e) => errors.push('bloqueador: ' + e.message));
+  await bp.addInitScript(SHIM + `
+    window.__msgs = [];
+    window.__store.bloqueadorEstado = { total: 1500, compiladoEm: 1, listas: { easylist: { usados: 1200, ignorados: 30, motivos: { '$popup': 30 }, atualizadaEm: 1 } } };
+    window.browser.runtime.sendMessage = async (m) => { window.__msgs.push(m); return { ok: true }; };
+    window.browser.storage.local.remove = async (k) => { delete window.__store[k]; };
+  `);
+  await bp.goto('file://' + path.join(__dirname, '../../src/options/options.html'));
+  await bp.click('#bloqOpen');
+  const listasIniciais = await bp.$$eval('#bloqListas li', (ls) => ls.map((l) => l.textContent));
+  await bp.check('#bloqLigado');
+  await bp.waitForTimeout(100);
+  await bp.fill('#bloqNovaUrl', 'ftp://x');
+  await bp.click('#bloqAdicionar');
+  const erroUrl = await bp.isVisible('#bloqNovaErro');
+  await bp.fill('#bloqNovaUrl', 'https://exemplo.com/minha-lista.txt');
+  await bp.press('#bloqNovaUrl', 'Enter');
+  await bp.waitForTimeout(100);
+  await bp.fill('#bloqMeus', '||ads.com^');
+  await bp.fill('#bloqSites', 'https://www.Site.com/pagina\n*.outro.com.br, site.com:8080');
+  await bp.click('#bloqSalvar');
+  await bp.waitForTimeout(100);
+  await bp.click('#bloqListas li:has-text("EasyList") button:has-text("Atualizar")');
+  await bp.waitForTimeout(100);
+  const b = await bp.evaluate(() => ({ cfg: window.__store.bloqueador, msgs: window.__msgs, linha: document.getElementById('bloqLine').textContent }));
+  await bp.click('#bloqListas li:has-text("minha-lista.txt") button[aria-label^="Excluir"]');
+  await bp.waitForTimeout(100);
+  const depoisExcluir = await bp.evaluate(() => window.__store.bloqueador.listas.length);
+  const bOk = listasIniciais.length === 6 && listasIniciais[0].includes('1,2 mil filtros') && erroUrl
+    && b.cfg.ligado === true && b.cfg.listas.length === 7 && b.cfg.listas[6].url === 'https://exemplo.com/minha-lista.txt' && b.cfg.listas[6].propria
+    && b.cfg.meusFiltros === '||ads.com^' && JSON.stringify(b.cfg.sitesLiberados) === '["www.site.com","outro.com.br","site.com"]'
+    && b.msgs.some((m) => m.type === 'frr-bloqueador' && m.acao === 'atualizar' && m.id === 'easylist')
+    && b.linha.includes('filtros') && depoisExcluir === 6;
+  console.log(`bloqueador: ${bOk ? 'ok' : 'FALHOU'} | ${JSON.stringify(b.cfg && b.cfg.sitesLiberados)} | ${listasIniciais[0]}`);
+  if (!bOk) falhas++;
+  await bp.close();
+
   // Aviso de bloqueio (toast.js) numa página comum.
   const site = await browser.newPage();
   await site.setContent('<html><body><h1>site</h1></body></html>');

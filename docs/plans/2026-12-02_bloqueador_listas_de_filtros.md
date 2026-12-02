@@ -1,11 +1,11 @@
 # Bloqueador por listas de filtros (no estilo do uBlock Origin)
 
 **Data:** 2026-12-02
-**Status:** Proposto
+**Status:** Implementado em 2026-12-02 (versão 0.11.0)
 
 ## Projetos Afetados
 
-- [ ] `regras-requisicao`, **só o Firefox** (decisão do usuário em 2026-12-02; ver 1.2)
+- [x] `regras-requisicao`, **só o Firefox** (decisão do usuário em 2026-12-02; ver 1.2)
 - [ ] `assistant_api`, `assistant_model`: não mudam (a configuração do bloqueador não sincroniza nesta versão)
 
 ---

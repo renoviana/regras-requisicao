@@ -14,6 +14,10 @@
     </div>
     <button class="primary wide" id="new">+ Nova regra</button>
     <ul id="rules"></ul>
+    <button id="bloqOpen" class="sync-open" hidden>
+      <span class="sync-dot" id="bloqDot"></span>
+      <span class="sync-text"><b>Bloqueador</b><span class="muted" id="bloqLine">Desligado</span></span>
+    </button>
     <button id="syncOpen" class="sync-open" hidden>
       <span class="sync-dot" id="syncDot"></span>
       <span class="sync-text"><b>Sincronização</b><span class="muted" id="syncLine">Desligada</span></span>
@@ -35,6 +39,31 @@
         <textarea id="usTexto" rows="6" spellcheck="false" placeholder="Cole aqui o userscript, com o cabeçalho // ==UserScript==" aria-label="Userscript"></textarea>
         <p class="erro" id="usErro" hidden></p>
         <button id="usImportar">Criar regra a partir do userscript</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="bloqModal" class="modal" hidden>
+    <div class="sheet sync-sheet bloq-sheet">
+      <div class="sheet-head"><strong>Bloqueador (listas de filtros)</strong><button class="close" id="bloqClose" aria-label="Fechar">✕</button></div>
+      <div class="sync-body">
+        <label class="bloq-ligar"><input type="checkbox" class="switch" id="bloqLigado"> Bloquear anúncios e rastreadores</label>
+        <p class="muted" id="bloqResumo"></p>
+        <div class="bloq-titulo"><strong>Listas</strong><button id="bloqAtualizarTodas">Atualizar todas agora</button></div>
+        <ul class="bloq-listas" id="bloqListas"></ul>
+        <div class="row"><input type="text" id="bloqNovaUrl" placeholder="https://… endereço de uma lista de filtros" spellcheck="false" aria-label="Endereço da lista"><button id="bloqAdicionar">Adicionar</button></div>
+        <p class="erro" id="bloqNovaErro" hidden></p>
+        <div class="field">
+          <label for="bloqMeus">Meus filtros (mesma sintaxe do uBlock Origin e da EasyList)</label>
+          <textarea id="bloqMeus" rows="6" spellcheck="false" placeholder="||anuncios.exemplo.com^&#10;exemplo.com##.banner"></textarea>
+          <span class="muted" id="bloqMeusInfo"></span>
+        </div>
+        <div class="field">
+          <label for="bloqSites">Sites liberados (um por linha; o bloqueador não age neles nem nos subdomínios)</label>
+          <textarea id="bloqSites" rows="3" spellcheck="false" placeholder="exemplo.com"></textarea>
+        </div>
+        <div class="row"><button class="primary" id="bloqSalvar">Salvar filtros e sites</button><span class="muted" id="bloqSalvo" hidden>Salvo.</span></div>
+        <p class="muted">Ficam de fora nesta versão: scriptlets (<code>##+js</code>), filtros procedurais (<code>:has-text</code>), <code>$redirect</code>, <code>$removeparam</code>, <code>$csp</code> e o bloqueio da página principal. A contagem de ignorados de cada lista mostra o motivo ao passar o mouse.</p>
       </div>
     </div>
   </div>
@@ -75,5 +104,6 @@
   <script src="../common/userscript.js"></script>
   <script src="../common/listas.js"></script>
   <script src="options.js"></script>
+  <script src="bloqueador.js"></script>
 </body>
 </html>

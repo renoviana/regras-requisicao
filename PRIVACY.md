@@ -18,6 +18,10 @@ O editor de cookies do painel do DevTools lê e altera os cookies do site que vo
 abre a visão Cookies e só dentro do navegador. Os cookies não entram na sincronização e não são enviados a nenhum
 servidor. A exportação copia os cookies para a sua área de transferência, por ação sua.
 
+O bloqueador (versão do Firefox, desligado até você ligar) baixa as listas de filtros que você marcar dos endereços
+delas (por exemplo `easylist.to`, `ublockorigin.github.io`, `pgl.yoyo.org`), sem cookies. Esses servidores veem só
+o pedido da lista, como qualquer download. A decisão do que bloquear e esconder acontece toda dentro do navegador.
+
 ## O que fica guardado
 
 As regras que você cria ficam no armazenamento local da extensão, no seu computador. Elas só saem dali em dois casos,
@@ -36,7 +40,7 @@ sincronização usa HTTPS, e só a sua conta lê as suas regras. Ao sair, nada m
 
 Nenhum dado é vendido ou compartilhado com terceiros. Sem a sincronização ligada, a extensão não envia nada a nenhum
 servidor. Os únicos pedidos de rede que ela causa são os que as suas regras definem, como um redirecionamento para uma
-URL que você escolheu.
+URL que você escolheu, e o download das listas de filtros do bloqueador, quando ele está ligado.
 
 ## Código remoto
 

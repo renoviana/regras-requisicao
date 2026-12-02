@@ -25,10 +25,15 @@ node tests/ui/options.ui.js                            # página de opções no 
 node tests/ui/devtools.ui.js                           # painel do DevTools, com a API de DevTools simulada
 node tests/ui/popup.ui.js                              # popup (seletor de user-agent), com browser.* falso
 node scripts/build-chrome.js && node tests/ui/chrome.e2e.js   # e2e do Chrome contra um servidor local
+node --test tests/filtros.test.js                      # bloqueador: leitura e decisão dos filtros
+node tests/filtros.bench.js                            # bloqueador: desempenho com as listas reais (baixa da rede)
+python tests/firefox/e2e.py                            # bloqueador no Firefox real (Selenium; fora do npm test)
 ```
 
-Os testes de UI usam `playwright`, que não está no `package.json`: precisa estar instalado no ambiente. As APIs reais
-do Firefox (`webRequest`, `filterResponseData`, content scripts) não têm teste automático; conferir no navegador.
+Os testes de UI usam `playwright`, que não está no `package.json`: precisa estar instalado no ambiente. O
+`tests/firefox/e2e.py` instala a extensão num Firefox real pelo Selenium (`--allow-system-access` para achar o
+endereço `moz-extension://` e mexer no storage pela página de opções); dá para usar o mesmo método para conferir outras
+APIs do Firefox (`filterResponseData`, content scripts), que não têm teste automático.
 
 As listas de `--ignore-files` de `lint`, `start` e `build` são iguais e precisam continuar iguais: tudo o que não é da
 extensão (testes, `scripts/`, `src/chrome/`, `store/`, `docs/`, `dist/`) fica de fora do pacote do Firefox. Pasta nova
@@ -67,6 +72,18 @@ ordem de carga é a do `manifest.json` (background) e das tags `<script>` dos HT
   APIs injetadas), o mesmo serviço nos dois navegadores. Para
   criar regra a partir de uma requisição manda `frr-abrir-rascunho`; o background grava `ruleDraft` e abre as opções,
   que o mostram como regra nova não salva. `converters.js` gera o código (Python, JS, cURL, PHP, Go) da requisição.
+
+### Bloqueador por listas de filtros (só Firefox)
+
+- `src/common/filtros.js` (`FRRFiltros`, sem API do navegador) lê as listas (sintaxe ABP/uBO, escrita do zero, sem
+  código do uBO, que é GPLv3) e monta os índices: hosts das âncoras `||dominio^`, tokens da URL para os demais
+  padrões, exceções à parte; cosméticos por host, por classe/id (genéricos) e entidades `exemplo.*`.
+- `src/background/bloqueador.js` (`FRRBloqueador`) guarda `bloqueador` (configuração, escrita pelas opções e pelo
+  popup), `bloqueadorEstado` (escrito só por ele) e o texto de cada lista em `lista:<id>`; atualiza por `alarms`. O
+  `background.js` chama `FRRBloqueador.decidir(details)` no `onBeforeRequest`, antes das regras.
+- `src/content/cosmetico.js` fica registrado (`contentScripts.register`) só com o bloqueador ligado e pede o CSS por
+  `frr-cosmetico`; o background injeta com `tabs.insertCSS` (`cssOrigin: 'user'`) no frame que pediu.
+- O build do Chrome não leva o `filtros.js`; as opções e o popup escondem a seção fora do Firefox.
 
 ### Chrome (MV3), gerado por `scripts/build-chrome.js`
 
