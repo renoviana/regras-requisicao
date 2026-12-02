@@ -1,0 +1,37 @@
+[Adblock Plus 2.0]
+! Title: Lista de exemplo
+! Expires: 2 days
+! rede
+||ads.exemplo.com^
+||rastreio.net^$third-party
+||cdn.site.com/banner/*.gif$image
+/pixel.gif?id=
+|https://inicio.com/abc
+.swf|
+/^https?:\/\/[a-z]+\.pop\.com\//$script
+||midia.com^$script,~third-party
+||so-em.com^$domain=a.com|~b.a.com
+||metodo.com^$method=post
+@@||ads.exemplo.com/permitido.js
+||forte.com^$important
+@@||forte.com^
+||anulado.com^
+||anulado.com^$badfilter
+||x.com^$redirect=noop.js
+||y.com^$csp=script-src 'none'
+||z.com^$opcaoinventada
+! cosméticos
+##.anuncio
+###banner-topo
+##.lateral > .ad
+##a[href*="clique.ads"]
+site.com,m.outro.com##.so-no-site
+~sem.com##.publicidade
+site.com#@#.anuncio
+exemplo.*##.entidade
+site.com##+js(set-constant, x, 1)
+site.com##.caixa:has-text(Oferta)
+site.com#?#.caixa:-abp-has(.ad)
+site.com##.tem:has(> .ad)
+@@||liberado.com^$generichide
+@@||tudo.com^$elemhide
