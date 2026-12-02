@@ -10,7 +10,8 @@
     "storage",
     "webRequest",
     "webNavigation",
-    "userScripts"
+    "userScripts",
+    "cookies"
   ],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "src/chrome/background.js" },

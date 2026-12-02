@@ -58,7 +58,11 @@ ordem de carga é a do `manifest.json` (background) e das tags `<script>` dos HT
 - `src/content/toast.js`: aviso de bloqueio (shadow root fechado).
 - Estado em `browser.storage.local`: `enabled`, `rules`, `ruleDraft` e os dados da sincronização. As páginas
   (opções, popup) só escrevem no storage; o background reage ao `onChanged`.
-- Painel do DevTools (`src/devtools/`): recebe do background as regras que agiram por uma porta (`frr-devtools`). Para
+- Painel **Ferramentas** do DevTools (`src/devtools/`), com as visões Requisições (`panel.js`) e Cookies
+  (`cookies.js`, carregado depois e usando os auxiliares do `panel.js`). Recebe do background as regras que agiram por
+  uma porta (`frr-devtools`), que também leva o aviso `cookies-mudaram`. A página de DevTools não tem a API `cookies`:
+  a visão manda `frr-cookies` ao background, atendida por `FRRCookies.criarServico` (`src/common/cookies.js`, com as
+  APIs injetadas), o mesmo serviço nos dois navegadores. Para
   criar regra a partir de uma requisição manda `frr-abrir-rascunho`; o background grava `ruleDraft` e abre as opções,
   que o mostram como regra nova não salva. `converters.js` gera o código (Python, JS, cURL, PHP, Go) da requisição.
 

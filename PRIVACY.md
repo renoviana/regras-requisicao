@@ -2,7 +2,7 @@
 
 Versão publicada: https://renoviana.com.br/privacidade/regras-requisicao
 
-Última atualização: 1 de dezembro de 2026.
+Última atualização: 2 de dezembro de 2026.
 
 A extensão Regras de Requisição (Firefox e Chrome) aplica regras que você mesmo cria sobre as requisições do
 navegador: bloquear, redirecionar, alterar headers, corpo e resposta, atrasar e inserir scripts.
@@ -13,6 +13,10 @@ Para aplicar as regras que você cria, a extensão vê as URLs, os headers e, qu
 requisições feitas pelo navegador. Ela também vê a URL da página aberta em cada aba. Esse acesso acontece só dentro do
 seu navegador, no momento da requisição, e serve só para decidir se uma regra se aplica. A extensão não coleta nem envia
 o seu histórico de navegação, o conteúdo das requisições e respostas, senhas, cookies ou dados de formulários.
+
+O editor de cookies do painel do DevTools lê e altera os cookies do site que você está inspecionando, só quando você
+abre a visão Cookies e só dentro do navegador. Os cookies não entram na sincronização e não são enviados a nenhum
+servidor. A exportação copia os cookies para a sua área de transferência, por ação sua.
 
 ## O que fica guardado
 

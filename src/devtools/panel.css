@@ -77,3 +77,48 @@ td.c-tamanho, td.c-tempo { text-align: right; color: var(--fraco); }
 .aviso { position: fixed; right: 12px; bottom: 12px; background: var(--texto); color: var(--bg); padding: 7px 12px; border-radius: 4px; max-width: 60%; }
 .aviso[hidden] { display: none; }
 .detalhes[hidden], .divisor[hidden] { display: none; }
+
+/* Visões: Requisições | Cookies */
+.visoes { display: flex; gap: 2px; padding: 0 6px; border-bottom: 1px solid var(--linha); }
+.visoes button { border: 0; background: none; color: var(--fraco); font: inherit; padding: 5px 12px; cursor: pointer; border-bottom: 2px solid transparent; }
+.visoes button.ativa { color: var(--texto); border-bottom-color: var(--acento); }
+.visao { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.visao[hidden] { display: none; }
+.barra select, .formulario input, .formulario select, .formulario textarea { padding: 3px 6px; border: 1px solid var(--linha); border-radius: 3px; background: var(--bg); color: inherit; font: inherit; }
+.grupo { display: inline-flex; gap: 2px; }
+button.perigo { color: var(--perigo); }
+button.confirmar { background: var(--perigo) !important; color: #fff !important; border-color: var(--perigo) !important; }
+
+/* Lista de cookies */
+.k-nome { width: 18%; } .k-valor { width: 28%; } .k-dominio { width: 16%; } .k-path { width: 60px; } .k-expira { width: 130px; } .k-tamanho { width: 64px; text-align: right; } .k-flags { width: 22%; }
+td.k-tamanho { text-align: right; color: var(--fraco); }
+td.k-valor { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.principal.com-detalhes .k-expira, .principal.com-detalhes .k-tamanho, .principal.com-detalhes .k-path { display: none; }
+tr.terceiro td.k-dominio { color: var(--fraco); }
+.selo.flag { color: var(--fraco); }
+.selo.terceiro { color: var(--aviso); border-color: var(--aviso); }
+
+/* Formulário do cookie e importação */
+.formulario { display: grid; grid-template-columns: 76px 1fr; gap: 6px 8px; align-items: center; padding: 8px 10px; overflow: auto; align-content: start; }
+.formulario.uma-coluna { grid-template-columns: 1fr; }
+.formulario > label { color: var(--fraco); text-align: right; }
+.formulario textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.linha-campo { display: flex; gap: 8px; align-items: center; }
+.linha-campo input[type=text], .linha-campo input[type=datetime-local] { flex: 1; min-width: 0; }
+.legivel { margin: 0; padding: 6px 8px; background: var(--bg2); border-radius: 3px; max-height: 160px; overflow: auto; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+.legivel[hidden] { display: none; }
+.acoes { display: flex; gap: 6px; }
+.acoes button { padding: 3px 12px; border: 1px solid var(--linha); border-radius: 3px; background: var(--bg); color: inherit; font: inherit; cursor: pointer; }
+.acoes button.primario { background: var(--acento); color: #fff; border-color: var(--acento); }
+.info { margin: 0; color: var(--fraco); }
+.erro { margin: 0; color: var(--perigo); }
+.erro[hidden] { display: none; }
+.resultados { list-style: none; margin: 0; padding: 0; }
+.resultados li { padding: 2px 0; } .resultados .ok { color: var(--ok); } .resultados .falhou { color: var(--perigo); }
+
+/* Aba Cookies dos detalhes da requisição */
+.cookies-requisicao { flex: 1; overflow: auto; padding: 6px 10px; }
+.cookies-requisicao h3 { font-size: 12px; font-weight: 600; margin: 8px 0 4px; }
+.cookies-requisicao table { margin-bottom: 6px; }
+.cookies-requisicao td button { padding: 0 8px; border: 1px solid var(--linha); border-radius: 3px; background: var(--bg); color: inherit; font: inherit; cursor: pointer; }
+.cookies-requisicao .attr { color: var(--fraco); }

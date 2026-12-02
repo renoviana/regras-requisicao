@@ -185,14 +185,44 @@ browser.runtime.onConnect.addListener((port) => {
     tabId = msg.tabId;
     if (!devtoolsPorts.has(tabId)) devtoolsPorts.set(tabId, new Set());
     devtoolsPorts.get(tabId).add(port);
+    acompanharCookies();
   });
   port.onDisconnect.addListener(() => {
     const set = devtoolsPorts.get(tabId);
     if (!set) return;
     set.delete(port);
     if (!set.size) devtoolsPorts.delete(tabId);
+    acompanharCookies();
   });
 });
+
+// Visão Cookies do painel: o serviço fica em src/common/cookies.js. O aviso de mudança só fica ligado enquanto há
+// painel aberto, e junta as mudanças por 300 ms.
+let timerCookies = null;
+function cookiesMudaram() {
+  if (timerCookies) return;
+  timerCookies = setTimeout(() => {
+    timerCookies = null;
+    for (const set of devtoolsPorts.values()) {
+      for (const port of set) {
+        try {
+          port.postMessage({ type: 'cookies-mudaram' });
+        } catch (e) {
+          /* painel fechou no meio */
+        }
+      }
+    }
+  }, 300);
+}
+function acompanharCookies() {
+  const ev = browser.cookies.onChanged;
+  const ligado = ev.hasListener(cookiesMudaram);
+  if (devtoolsPorts.size && !ligado) ev.addListener(cookiesMudaram);
+  else if (!devtoolsPorts.size && ligado) ev.removeListener(cookiesMudaram);
+}
+
+const tratarCookies = globalThis.FRRCookies.criarServico({ cookies: browser.cookies, tabs: browser.tabs, plataforma: 'firefox' });
+browser.runtime.onMessage.addListener((msg) => (msg && msg.type === 'frr-cookies' ? tratarCookies(msg) : undefined));
 
 function avisarDevtools(details, fase, aplicadas, extra) {
   const set = devtoolsPorts.get(details.tabId);

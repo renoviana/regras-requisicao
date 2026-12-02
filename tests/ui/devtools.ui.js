@@ -23,9 +23,43 @@ const SHIM_PAINEL = `
         onMessage: { addListener: (f) => porta.push(f) },
         onDisconnect: { addListener: (f) => quedas.push(f) },
       }),
-      sendMessage: async (m) => { window.__msgs.push(m); return { ok: true }; },
+      sendMessage: async (m) => {
+        window.__msgs.push(m);
+        if (m.type === 'frr-cookies') {
+          window.__servico = window.__servico || window.FRRCookies.criarServico({ cookies: window.__apiCookies, tabs: window.__tabs, plataforma: 'chrome' });
+          return window.__servico(m);
+        }
+        return { ok: true };
+      },
     },
   };
+  // API de cookies falsa: guarda por nome, domínio, path e store, como o navegador.
+  window.__jar = [];
+  const idCookie = (c) => [c.name, c.domain, c.path, c.storeId].join('|');
+  window.__apiCookies = {
+    async getAll(o) {
+      if (o.partitionKey) return [];
+      return window.__jar.filter((c) => c.domain.replace(/^[.]/, '') === o.domain || c.domain.endsWith('.' + o.domain));
+    },
+    async set(d) {
+      if (d.name === 'recusado') return null;
+      const c = {
+        name: d.name, value: d.value, domain: d.domain ? '.' + d.domain : new URL(d.url).hostname, hostOnly: !d.domain, path: d.path,
+        secure: d.secure, httpOnly: d.httpOnly, sameSite: d.sameSite || 'unspecified', session: !d.expirationDate,
+        expirationDate: d.expirationDate, storeId: '0',
+      };
+      const i = window.__jar.findIndex((x) => idCookie(x) === idCookie(c));
+      if (i >= 0) window.__jar[i] = c; else window.__jar.push(c);
+      return c;
+    },
+    async remove(d) {
+      const u = new URL(d.url);
+      window.__jar = window.__jar.filter((c) => !(c.name === d.name && c.domain.replace(/^[.]/, '') === u.hostname && c.path === u.pathname));
+      return {};
+    },
+    async getAllCookieStores() { return [{ id: '0', tabIds: [7] }]; },
+  };
+  window.__tabs = { get: async (id) => ({ id, url: 'https://www.site.com/app' }) };
   window.__req = (e) => reqs.forEach((f) => f(e));
   window.__nav = () => navs.forEach((f) => f('https://site.com/'));
   window.__aviso = (m) => porta.forEach((f) => f(m));
@@ -202,6 +236,123 @@ const SHIM_PAINEL = `
   await p.waitForTimeout(700);
   const postados = await p.evaluate(() => window.__postados);
   confere('porta reconecta quando cai', postados.length === 2 && postados[1].tabId === 7);
+  await p.evaluate(() => window.__nav());
+
+  // ---------- visão Cookies ----------
+  const fs = require('node:fs');
+  confere('aba do DevTools se chama Ferramentas', fs.readFileSync(path.join(__dirname, '../../src/devtools/devtools.js'), 'utf8').includes("create('Ferramentas'")
+    && (await p.title()) === 'Ferramentas');
+  await p.evaluate(() => {
+    const c = (o) => Object.assign({ path: '/', secure: true, httpOnly: false, sameSite: 'lax', session: true, storeId: '0' }, o);
+    window.__jar.push(
+      c({ name: 'sessao', value: 'abc', domain: 'www.site.com', hostOnly: true, httpOnly: true }),
+      c({ name: 'pref', value: 'x', domain: '.site.com', hostOnly: false, session: false, expirationDate: 1900000000 }),
+      c({ name: 'ads', value: 'y', domain: '.ads.com', hostOnly: false, sameSite: 'no_restriction' }),
+    );
+    window.__req(window.__entrada('GET', 'https://ads.com/pixel.gif', 200, 'image/gif', ''));
+  });
+  await p.click('#visoes button[data-visao="cookies"]');
+  await p.waitForTimeout(100);
+  const nomesCookies = () => p.$$eval('#linhasCookies tr', (trs) => trs.map((tr) => tr.children[0].textContent));
+  confere('visão Cookies lista os do site', JSON.stringify(await nomesCookies()) === '["pref","sessao"]' && (await p.textContent('#contaCookies')) === '2 cookies'
+    && await p.isHidden('#visao-requisicoes'), JSON.stringify(await nomesCookies()));
+  const flags = await p.textContent('#linhasCookies tr:nth-child(2) td.k-flags');
+  confere('atributos do cookie', flags.includes('HttpOnly') && flags.includes('Secure') && flags.includes('Lax'), flags);
+  await p.check('#terceiros');
+  await p.waitForTimeout(100);
+  confere('incluir terceiros', JSON.stringify(await nomesCookies()) === '["pref","sessao","ads"]'
+    && (await p.textContent('#linhasCookies tr:nth-child(3) td.k-flags')).includes('Terceiro'));
+  await p.uncheck('#terceiros');
+  await p.waitForTimeout(100);
+  await p.fill('#filtroCookies', 'pref');
+  confere('filtro de cookies', JSON.stringify(await nomesCookies()) === '["pref"]' && (await p.textContent('#contaCookies')) === '1 de 2');
+
+  // Editar: renomear cria o novo e tira o antigo.
+  await p.click('#linhasCookies tr:nth-child(1) td.k-nome');
+  confere('clique abre o formulário', await p.isVisible('#formCookie') && (await p.inputValue('#ckDominio')) === 'site.com'
+    && !(await p.isChecked('#ckHostOnly')) && !(await p.isChecked('#ckSessao')) && (await p.textContent('#tituloCookie')) === 'Editar pref');
+  await p.fill('#ckNome', 'pref2');
+  await p.fill('#ckValor', '%7B%22a%22%3A1%7D');
+  confere('valor legível (URL + JSON)', (await p.textContent('#ckLegivel')) === '{\n  "a": 1\n}');
+  await p.click('#cookieForm button[type=submit]');
+  await p.waitForTimeout(150);
+  let jar = await p.evaluate(() => window.__jar.map((c) => c.name + '=' + c.value));
+  confere('salvar renomeia o cookie', jar.includes('pref2=%7B%22a%22%3A1%7D') && !jar.some((x) => x.startsWith('pref=')), JSON.stringify(jar));
+
+  // Novo: validação local e gravação host-only no host da aba.
+  await p.fill('#filtroCookies', '');
+  await p.click('#novoCookie');
+  confere('novo cookie vem com o host da aba', (await p.inputValue('#ckDominio')) === 'www.site.com' && await p.isChecked('#ckHostOnly'));
+  await p.fill('#ckNome', 'a b');
+  await p.click('#cookieForm button[type=submit]');
+  confere('erro de validação no formulário', (await p.textContent('#ckErro')).includes('nome') && await p.isVisible('#ckErro'));
+  await p.fill('#ckNome', 'novo');
+  await p.fill('#ckValor', '1');
+  await p.click('#cookieForm button[type=submit]');
+  await p.waitForTimeout(150);
+  jar = await p.evaluate(() => window.__jar);
+  confere('novo cookie gravado', jar.some((c) => c.name === 'novo' && c.domain === 'www.site.com' && c.hostOnly));
+
+  // Excluir pede confirmação no próprio painel.
+  await p.click('#excluirCookie');
+  confere('excluir pede confirmação', (await p.textContent('#excluirCookie')) === 'Confirmar exclusão'
+    && (await p.evaluate(() => window.__jar.some((c) => c.name === 'novo'))));
+  await p.click('#excluirCookie');
+  await p.waitForTimeout(150);
+  confere('excluir remove o cookie', !(await p.evaluate(() => window.__jar.some((c) => c.name === 'novo'))) && await p.isHidden('#formCookie'));
+
+  // Importar, com um cookie recusado.
+  await p.click('#importarCookies');
+  await p.fill('#textoImportar', '[{"name":"imp","value":"1","domain":".site.com","path":"/"},{"name":"recusado","value":"2","domain":"site.com"}]');
+  await p.click('#confirmarImportar');
+  await p.waitForTimeout(150);
+  const resultado = await p.$$eval('#resultadoImportar li', (lis) => lis.map((li) => li.className));
+  confere('importar mostra o resultado por cookie', JSON.stringify(resultado) === '["ok","falhou"]'
+    && (await p.evaluate(() => window.__jar.some((c) => c.name === 'imp'))));
+
+  // Excluir os listados (filtrados).
+  await p.click('#fecharImportar');
+  await p.fill('#filtroCookies', 'imp');
+  await p.click('#excluirListados');
+  await p.click('#excluirListados');
+  await p.waitForTimeout(150);
+  confere('excluir os listados', !(await p.evaluate(() => window.__jar.some((c) => c.name === 'imp')))
+    && (await p.evaluate(() => window.__jar.some((c) => c.name === 'sessao'))));
+  await p.fill('#filtroCookies', '');
+
+  // Aviso de mudança do background recarrega a lista.
+  const listarAntes = await p.evaluate(() => window.__msgs.filter((m) => m.acao === 'listar').length);
+  await p.evaluate(() => window.__aviso({ type: 'cookies-mudaram' }));
+  await p.waitForTimeout(450);
+  confere('cookies-mudaram recarrega a lista', (await p.evaluate(() => window.__msgs.filter((m) => m.acao === 'listar').length)) === listarAntes + 1);
+
+  // Aba Cookies dos detalhes: enviados (header Cookie) e recebidos (Set-Cookie juntos por quebra de linha), e Editar.
+  await p.click('#visoes button[data-visao="requisicoes"]');
+  await p.evaluate(() => {
+    window.__nav();
+    const e = window.__entrada('GET', 'https://www.site.com/app/dados', 200, 'application/json', '{}');
+    e.request.headers = [{ name: 'Cookie', value: 'sessao=abc; x=1' }];
+    e.response.headers = [{ name: 'Set-Cookie', value: 'novo2=9; Path=/; Secure\nb=2; HttpOnly' }];
+    window.__req(e);
+  });
+  await p.waitForTimeout(50);
+  await p.click('#linhas tr:nth-child(1) td.c-url', { button: 'right' });
+  await p.click('#menu button:has-text("Ver cookies desta requisição")');
+  await p.waitForTimeout(50);
+  const titulos = await p.$$eval('#cookiesRequisicao h3', (hs) => hs.map((h) => h.textContent));
+  confere('menu abre a aba Cookies dos detalhes', await p.isVisible('#aba-cookies')
+    && JSON.stringify(titulos) === '["Enviados (2)","Recebidos pela resposta, Set-Cookie (2)"]', JSON.stringify(titulos));
+  confere('atributos do Set-Cookie', (await p.textContent('#cookiesRequisicao table:nth-of-type(2)')).includes('Path=/; Secure'));
+  await p.click('#cookiesRequisicao tr:has-text("sessao") button');
+  await p.waitForTimeout(150);
+  confere('Editar abre o cookie na visão Cookies', await p.isVisible('#visao-cookies') && (await p.inputValue('#ckNome')) === 'sessao'
+    && (await p.inputValue('#filtroCookies')) === 'sessao');
+  await p.click('#visoes button[data-visao="requisicoes"]');
+  await p.click('#cookiesRequisicao tr:has-text("novo2") button');
+  await p.waitForTimeout(150);
+  confere('Editar de Set-Cookie inexistente abre um novo preenchido', (await p.textContent('#tituloCookie')) === 'Novo cookie'
+    && (await p.inputValue('#ckNome')) === 'novo2' && (await p.inputValue('#ckValor')) === '9' && await p.isChecked('#ckSecure'));
+  await p.click('#visoes button[data-visao="requisicoes"]');
   await p.evaluate(() => window.__nav());
   if (process.env.SHOT) {
     await p.evaluate(() => {

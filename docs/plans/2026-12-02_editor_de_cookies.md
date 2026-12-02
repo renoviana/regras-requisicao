@@ -195,7 +195,7 @@ cookies.onChanged ─▶ background ─▶ porta frr-devtools (abas com o painel
 ## 7. Checklist
 
 - [x] **Commit 1, painel no Chrome:** manifest, build, porta e rascunho no background, coluna Regras, README, testes
-- [ ] **Commit 2, cookies:**
+- [x] **Commit 2, cookies:**
   - painel renomeado para Ferramentas (aba, título, README, `CLAUDE.md`);
   - `src/common/cookies.js` e testes;
   - mensagens de cookies e `onChanged` nos dois backgrounds;

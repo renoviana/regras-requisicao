@@ -94,6 +94,7 @@ Permitir que o usuário crie regras para inspecionar e modificar as requisiçõe
 | `storage` | `Guarda localmente as regras criadas pelo usuário e o estado de ligado/desligado.` |
 | `webRequest` | `Só observa (não bloqueia) os erros de requisição para identificar quando uma regra de cancelamento do usuário barrou algo e mostrar o aviso na página.` |
 | `webNavigation` | `Acompanha a URL da página de cada aba para aplicar as condições e exceções baseadas no site aberto (ex.: "bloquear em todo lugar, menos no meu site").` |
+| `cookies` | `Editor de cookies no painel do DevTools da extensão: lista, cria, edita, exclui, importa e exporta os cookies do site que o usuário está inspecionando, a pedido dele. Os cookies não saem do navegador.` |
 | `userScripts` | `Executa o JavaScript e o CSS que o próprio usuário escreve nas regras de "Inserir scripts", só nas páginas que ele escolheu. É a API indicada pelo Chrome para scripts fornecidos pelo usuário.` |
 | Permissão de host (`<all_urls>`) | `As regras são criadas pelo usuário e podem valer para qualquer site que ele escolher; a extensão não sabe de antemão quais. Nada é lido ou enviado fora do navegador.` |
 

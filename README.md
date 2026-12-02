@@ -82,7 +82,8 @@ src/background/          liga o motor ao webRequest e registra os scripts de pá
 src/background/sync.js   login com Google e sincronização pela assistant_api
 src/content/boot.js      mundo isolado: user-agent da página, inserir scripts, passa regras ao hook
 src/content/toast.js     aviso de bloqueio no canto da página
-src/devtools/            painel "Regras" do DevTools (lista de requisições e menu de contexto), nos dois navegadores
+src/common/cookies.js    editor de cookies: validação, importar/exportar e o serviço dos dois backgrounds
+src/devtools/            painel "Ferramentas" do DevTools (requisições e cookies), nos dois navegadores
 src/page/hook.js         mundo da página: troca o corpo de fetch/XHR
 src/popup/, src/options/ interface
 ```
@@ -144,10 +145,13 @@ cada requisição em JavaScript, então as regras são traduzidas:
 `tests/chrome-compile.test.js` confere a tradução. `tests/ui/chrome.e2e.js` carrega `dist/chrome` no Chromium, liga
 "Permitir scripts do usuário" pela tela de extensões e confere cada tipo de regra contra um servidor local.
 
-## Painel "Regras" no DevTools (Firefox e Chrome)
+## Painel "Ferramentas" no DevTools (Firefox e Chrome)
 
-Abra o DevTools (F12) e a aba **Regras**, ao lado de Network. O Firefox e o Chrome não deixam extensões
-acrescentarem itens ao menu de contexto da aba Network, por isso o painel é próprio:
+Abra o DevTools (F12) e a aba **Ferramentas**, ao lado de Network. No alto, **Requisições** e **Cookies** trocam a
+ferramenta (a última escolha fica lembrada). O Firefox e o Chrome não deixam extensões acrescentarem itens ao menu de
+contexto da aba Network, por isso o painel é próprio.
+
+### Requisições
 
 - **Lista de requisições:** mostra as requisições da aba inspecionada (`devtools.network.onRequestFinished`), com
   método, status, tipo, URL, tamanho e tempo, e um filtro por URL. Ela limpa ao navegar, como a aba Network, a não
@@ -160,6 +164,7 @@ acrescentarem itens ao menu de contexto da aba Network, por isso o painel é pr�
   - **Editar resposta** abre o editor já com o corpo que veio (JSON formatado) e o Content-Type;
   - **Redirecionar**, **Modificar headers**, **Editar corpo da requisição** (só com corpo: POST, PUT, PATCH,
     DELETE) e **Atrasar** abrem o editor com a regra montada;
+  - **Ver cookies desta requisição** (abre a aba Cookies dos detalhes);
   - **Copiar URL**.
 - **Revisão no editor:** o painel manda o rascunho ao background (`frr-abrir-rascunho`), que o guarda em `ruleDraft` e
   abre as opções. Ali a regra aparece como nova, ainda não salva, para você revisar.
@@ -169,6 +174,9 @@ acrescentarem itens ao menu de contexto da aba Network, por isso o painel é pr�
     (`cookies=` no Python, `-b` no cURL). Os conversores ficam em `src/devtools/converters.js`.
   - **Resposta:** status, tipo e a resposta em **Formatado**, **Árvore** (JSON, com nós que abrem e fecham) ou **Raw**,
     com Copiar. Para uma requisição bloqueada, diz qual regra a bloqueou.
+  - **Cookies:** os cookies que a requisição enviou (header `Cookie`) e os que a resposta mandou gravar
+    (`Set-Cookie`, com os atributos). **Editar** abre o cookie na visão Cookies; se ele não existir no navegador,
+    abre um cookie novo já preenchido.
   - A linguagem, o modo da resposta e a largura da lista (o divisor arrasta) ficam lembrados neste navegador.
 - **Filtro por tipo:** Tudo, XHR/Fetch, JS, CSS, Img, Doc e Outro, somado ao filtro por URL.
 - **Diferenças em relação ao request2code:**
@@ -177,7 +185,31 @@ acrescentarem itens ao menu de contexto da aba Network, por isso o painel é pr�
   - o realce acha o comentário mesmo quando o mesmo símbolo aparece antes dentro de uma string;
   - a interface é só em português.
 
-`tests/ui/devtools.ui.js` testa o painel e o rascunho nas opções, com a API de DevTools simulada.
+### Cookies
+
+Um editor de cookies como o Cookie-Editor/EditThisCookie, para a aba inspecionada:
+
+- **Lista:** nome, valor, domínio, path, expiração, tamanho e atributos (HttpOnly, Secure, SameSite, Particionado),
+  com filtro por nome, valor ou domínio. Mostra os cookies do site da aba e dos subdomínios; **Incluir terceiros**
+  soma os dos outros sites que aparecem na lista de requisições. Atualiza sozinha quando um cookie muda.
+- **Editar e criar:** clicar num cookie abre o formulário (nome, valor, domínio e "só este host", path, expiração ou
+  sessão, SameSite, Secure, HttpOnly). O valor aparece também decodificado (URL, JSON formatado, JWT). A validação
+  pega os erros comuns antes de gravar (`SameSite=None` sem Secure, prefixos `__Secure-` e `__Host-`, nome com
+  espaço). Mudar nome, domínio ou path cria o cookie novo e só depois tira o antigo.
+- **Excluir** um cookie ou **os listados** (o filtro define quais), com confirmação no próprio botão.
+- **Exportar** copia os cookies listados como JSON (formato do Cookie-Editor), `cookies.txt` (Netscape, o que
+  `curl -b`, `wget` e `yt-dlp` leem) ou header `Cookie`. **Importar** aceita esses formatos; o header vai para o site
+  da aba. O resultado aparece cookie a cookie.
+- **Store da aba:** abas de contêiner e janela privativa (Firefox) e janela anônima (Chrome) têm cookies próprios: o
+  editor sempre usa os da aba inspecionada.
+- **Partição:** no Firefox aparecem também os cookies particionados (Total Cookie Protection) e os de First-Party
+  Isolation. No Chrome, os particionados (CHIPS) da partição do site da aba.
+- O painel não tem a API `cookies`: tudo passa pelo background (mensagem `frr-cookies`), com a mesma lógica nos dois
+  navegadores (`src/common/cookies.js`). Os cookies nunca saem do navegador.
+
+`tests/ui/devtools.ui.js` testa o painel, a visão Cookies e o rascunho nas opções, com as APIs de DevTools e de cookies
+simuladas. `tests/cookies.test.js` testa a validação, a importação/exportação e o serviço do background;
+`tests/ui/chrome.e2e.js` grava, renomeia, importa e exclui cookies com a API real do Chrome.
 
 ## Sincronização entre computadores (Firefox)
 

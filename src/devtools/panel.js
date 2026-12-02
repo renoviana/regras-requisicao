@@ -1,5 +1,5 @@
 /*
- * Painel "Regras" do DevTools (Firefox e Chrome).
+ * Painel "Ferramentas" do DevTools (Firefox e Chrome): requisições e, em src/devtools/cookies.js, cookies.
  *
  * - Lista as requisições da aba inspecionada (devtools.network.onRequestFinished), como a aba Network: limpa ao
  *   navegar, a não ser com "Preservar ao navegar".
@@ -139,6 +139,10 @@ function conectar() {
 conectar();
 
 function receberAviso(msg) {
+  if (msg && msg.type === 'cookies-mudaram') {
+    cookiesMudaram(); // src/devtools/cookies.js
+    return;
+  }
   if (!msg || msg.type !== 'regra-agiu') return;
   if (msg.bloqueada) {
     adicionar({
@@ -352,6 +356,15 @@ const ACOES = [
   },
   null,
   {
+    rotulo: 'Ver cookies desta requisição',
+    fazer: (l) => {
+      selecionada = l.id;
+      agendarRender();
+      mostrarDetalhes(l);
+      mostrarAba('cookies');
+    },
+  },
+  {
     rotulo: 'Copiar URL',
     fazer: async (l) => {
       await navigator.clipboard.writeText(l.url);
@@ -469,6 +482,8 @@ function mostrarAba(nome) {
   for (const b of document.querySelectorAll('.abas [data-aba]')) b.classList.toggle('ativa', b.dataset.aba === nome);
   $('aba-codigo').hidden = nome !== 'codigo';
   $('aba-resposta').hidden = nome !== 'resposta';
+  $('aba-cookies').hidden = nome !== 'cookies';
+  if (nome === 'cookies' && linhaDetalhe) renderCookiesRequisicao(linhaDetalhe);
 }
 
 function mostrarDetalhes(linha) {
@@ -482,6 +497,7 @@ function mostrarDetalhes(linha) {
   $('urlDetalhe').title = linha.url;
   renderCodigo();
   carregarResposta(linha);
+  if (!$('aba-cookies').hidden) renderCookiesRequisicao(linha);
 }
 
 function fecharDetalhes() {

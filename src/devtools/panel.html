@@ -2,10 +2,16 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <title>Regras</title>
+  <title>Ferramentas</title>
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
+  <nav class="visoes" id="visoes" role="tablist" aria-label="Ferramenta">
+    <button type="button" role="tab" data-visao="requisicoes" class="ativa">Requisições</button>
+    <button type="button" role="tab" data-visao="cookies">Cookies</button>
+  </nav>
+
+  <div class="visao" id="visao-requisicoes">
   <div class="barra">
     <input type="text" id="filtro" placeholder="Filtrar URL" spellcheck="false">
     <div class="tipos" id="tipos" role="group" aria-label="Tipo de recurso">
@@ -39,6 +45,7 @@
       <div class="abas" role="tablist">
         <button type="button" role="tab" data-aba="codigo" class="ativa">Código</button>
         <button type="button" role="tab" data-aba="resposta">Resposta</button>
+        <button type="button" role="tab" data-aba="cookies">Cookies</button>
         <span class="url-detalhe" id="urlDetalhe"></span>
         <button type="button" class="fechar" id="fecharDetalhes" title="Fechar" aria-label="Fechar">✕</button>
       </div>
@@ -64,7 +71,90 @@
         <pre class="codigo" id="respostaTexto"></pre>
         <div class="arvore" id="respostaArvore" hidden></div>
       </div>
+
+      <div class="aba" id="aba-cookies" hidden>
+        <div class="cookies-requisicao" id="cookiesRequisicao"></div>
+      </div>
     </section>
+  </div>
+  </div>
+
+  <div class="visao" id="visao-cookies" hidden>
+    <div class="barra">
+      <input type="text" id="filtroCookies" placeholder="Filtrar nome, valor ou domínio" spellcheck="false">
+      <label class="opcao" title="Também os cookies dos outros sites que aparecem na lista de requisições"><input type="checkbox" id="terceiros"> Incluir terceiros</label>
+      <button type="button" id="novoCookie">Novo cookie</button>
+      <span class="grupo">
+        <select id="formatoExportar" aria-label="Formato da exportação">
+          <option value="json">JSON</option>
+          <option value="netscape">cookies.txt</option>
+          <option value="header">Header Cookie</option>
+        </select>
+        <button type="button" id="exportarCookies" title="Copia os cookies listados">Exportar</button>
+      </span>
+      <button type="button" id="importarCookies">Importar…</button>
+      <button type="button" id="excluirListados" class="perigo">Excluir os listados</button>
+      <button type="button" id="recarregarCookies" title="Recarregar" aria-label="Recarregar">↻</button>
+      <span class="conta" id="contaCookies"></span>
+    </div>
+
+    <div class="principal" id="principalCookies">
+      <div class="tabela-caixa" id="listaCookies">
+        <table>
+          <thead>
+            <tr><th class="k-nome">Nome</th><th class="k-valor">Valor</th><th class="k-dominio">Domínio</th><th class="k-path">Path</th><th class="k-expira">Expira</th><th class="k-tamanho">Tamanho</th><th class="k-flags">Atributos</th></tr>
+          </thead>
+          <tbody id="linhasCookies"></tbody>
+        </table>
+        <p class="vazio" id="vazioCookies">Nenhum cookie para este site.</p>
+      </div>
+
+      <section class="detalhes" id="formCookie" hidden>
+        <div class="abas">
+          <span class="url-detalhe" id="tituloCookie">Novo cookie</span>
+          <button type="button" class="fechar" id="fecharCookie" title="Fechar" aria-label="Fechar">✕</button>
+        </div>
+        <form class="formulario" id="cookieForm" novalidate>
+          <label for="ckNome">Nome</label><input type="text" id="ckNome" spellcheck="false" autocomplete="off">
+          <label for="ckValor">Valor</label><textarea id="ckValor" rows="4" spellcheck="false"></textarea>
+          <span></span><pre class="legivel" id="ckLegivel" hidden></pre>
+          <label for="ckDominio">Domínio</label>
+          <div class="linha-campo"><input type="text" id="ckDominio" spellcheck="false"><label class="opcao" title="Sem o atributo Domain: vale só para este host, sem subdomínios"><input type="checkbox" id="ckHostOnly"> Só este host</label></div>
+          <label for="ckPath">Path</label><input type="text" id="ckPath" spellcheck="false">
+          <label for="ckExpira">Expira</label>
+          <div class="linha-campo"><input type="datetime-local" id="ckExpira" step="1"><label class="opcao"><input type="checkbox" id="ckSessao"> Sessão</label></div>
+          <label for="ckSameSite">SameSite</label>
+          <select id="ckSameSite">
+            <option value="unspecified">Não definido</option>
+            <option value="lax">Lax</option>
+            <option value="strict">Strict</option>
+            <option value="no_restriction">None</option>
+          </select>
+          <span></span>
+          <div class="linha-campo"><label class="opcao"><input type="checkbox" id="ckSecure"> Secure</label><label class="opcao"><input type="checkbox" id="ckHttpOnly"> HttpOnly</label></div>
+          <span></span><p class="info" id="ckInfo"></p>
+          <span></span><p class="erro" id="ckErro" role="alert" hidden></p>
+          <span></span>
+          <div class="acoes">
+            <button type="submit" class="primario">Salvar</button>
+            <button type="button" id="excluirCookie" class="perigo">Excluir</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="detalhes" id="importarCaixa" hidden>
+        <div class="abas">
+          <span class="url-detalhe">Importar cookies</span>
+          <button type="button" class="fechar" id="fecharImportar" title="Fechar" aria-label="Fechar">✕</button>
+        </div>
+        <div class="formulario uma-coluna">
+          <p class="info">Cole JSON (Cookie-Editor, EditThisCookie), cookies.txt ou um header <code>a=1; b=2</code> (vai para o site da aba).</p>
+          <textarea id="textoImportar" rows="10" spellcheck="false"></textarea>
+          <div class="acoes"><button type="button" id="confirmarImportar" class="primario">Importar</button></div>
+          <ul class="resultados" id="resultadoImportar"></ul>
+        </div>
+      </section>
+    </div>
   </div>
 
   <div class="menu" id="menu" role="menu" hidden></div>
@@ -72,6 +162,8 @@
 
   <script src="../common/types.js"></script>
   <script src="converters.js"></script>
+  <script src="../common/cookies.js"></script>
   <script src="panel.js"></script>
+  <script src="cookies.js"></script>
 </body>
 </html>

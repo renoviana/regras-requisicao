@@ -135,6 +135,31 @@ const rule = (id, type, conditions, extra) => Object.assign({
   const nomeRascunho = await opcoesRascunho.inputValue('#editor .title-row input[type=text]');
   confere('rascunho do painel abre nas opções', resp.ok && opcoesRascunho.url().includes('options.html') && nomeRascunho === 'Rascunho do painel', nomeRascunho);
   await opcoesRascunho.close();
+
+  // Cookies pelo background (a mesma mensagem da visão Cookies do painel), com a API real do Chrome.
+  const pedir = (m) => painel.evaluate((x) => chrome.runtime.sendMessage(Object.assign({ type: 'frr-cookies' }, x)), Object.assign({ tabId: tabIdPagina }, m));
+  const novo = {
+    name: 'editado', value: 'pelo-painel', domain: '127.0.0.1', hostOnly: true, path: '/', secure: false, httpOnly: true,
+    sameSite: 'lax', session: true,
+  };
+  let rc = await pedir({ acao: 'gravar', cookie: novo });
+  confere('cookies: gravar', rc.ok && rc.cookie.name === 'editado', JSON.stringify(rc));
+  const comCookie = await page.evaluate(async () => (await fetch('/echo')).json());
+  confere('cookies: o servidor recebe o cookie gravado', String(comCookie.headers.cookie).includes('editado=pelo-painel'), comCookie.headers.cookie);
+  rc = await pedir({ acao: 'listar', hosts: [] });
+  const listado = rc.ok && rc.cookies.find((c) => c.name === 'editado');
+  confere('cookies: listar', !!listado && listado.httpOnly && listado.hostOnly && rc.host === '127.0.0.1', JSON.stringify(rc));
+  rc = await pedir({ acao: 'gravar', cookie: Object.assign({}, listado, { name: 'renomeado' }), anterior: listado });
+  rc = await pedir({ acao: 'listar', hosts: [] });
+  confere('cookies: renomear tira o antigo', rc.cookies.some((c) => c.name === 'renomeado') && !rc.cookies.some((c) => c.name === 'editado'));
+  rc = await pedir({ acao: 'importar', texto: 'imp=1; outro=2' });
+  confere('cookies: importar header', rc.ok && rc.resultados.every((r) => r.ok), JSON.stringify(rc));
+  rc = await pedir({ acao: 'listar', hosts: [] });
+  rc = await pedir({ acao: 'excluir', cookies: rc.cookies });
+  const semCookie = await page.evaluate(async () => (await fetch('/echo')).json());
+  confere('cookies: excluir', rc.ok && rc.excluidos === 3 && !semCookie.headers.cookie, JSON.stringify([rc, semCookie.headers.cookie]));
+  await painel.waitForTimeout(500);
+  confere('cookies: o painel recebe o aviso de mudança', (await painel.evaluate(() => window.__avisos)).some((m) => m.type === 'cookies-mudaram'));
   await painel.close();
 
   const echo = await page.evaluate(async () => (await fetch('/echo?q=1')).json());
