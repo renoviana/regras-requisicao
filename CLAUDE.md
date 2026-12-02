@@ -77,8 +77,18 @@ O Chrome não decide cada requisição em JS, então `src/chrome/` substitui o b
   a `version` do `manifest.json` raiz para o manifest do Chrome.
 - Inserir scripts e `navigator.userAgent` usam a API `userScripts`. Sincronização ainda não existe no Chrome.
 
-Ao mudar um tipo de regra, o comportamento precisa ser mantido nos dois caminhos (`engine.js`/`background.js` e
-`compile.js`/`hook.js`), e as limitações do Chrome ficam documentadas no README e nos avisos do `compile.js`.
+### Regra: toda melhoria vale para as duas extensões
+
+Toda funcionalidade, correção ou melhoria entra **no Firefox e no Chrome no mesmo trabalho**, com testes nos dois
+(`tests/ui/chrome.e2e.js` para o Chrome). Planos em `docs/plans/` cobrem as duas versões. Ao mudar um tipo de regra,
+o comportamento precisa ser mantido nos dois caminhos (`engine.js`/`background.js` e `compile.js`/`hook.js`).
+
+Quando a API do Chrome não permite fazer igual, faça o mais próximo possível e documente a diferença no README (seção
+"Versão do Chrome") e, para regras, nos avisos do `compile.js`. Não deixe uma versão sem a funcionalidade sem
+perguntar antes.
+
+Pendências antigas dessa regra (hoje só no Firefox): o painel do DevTools (`src/devtools/`, que o build do Chrome não
+copia) e a sincronização (`src/background/sync.js`).
 
 ### Sincronização (Firefox)
 
