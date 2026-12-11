@@ -65,5 +65,12 @@ fs.writeFileSync(
 );
 fs.rmSync(path.join(OUT, 'src/chrome/hook.js'));
 
-execFileSync('zip', ['-qr', ZIP, '.'], { cwd: OUT });
+// O Windows não tem `zip`: usa o tar.exe do próprio sistema (bsdtar, Windows 10+), que grava zip com `/` nos caminhos,
+// como a Chrome Web Store exige. Pelo caminho completo, porque no Git Bash o `tar` do PATH é o GNU, que não faz zip.
+if (process.platform === 'win32') {
+  const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  execFileSync(tar, ['-a', '-c', '-f', ZIP, '*'], { cwd: OUT });
+} else {
+  execFileSync('zip', ['-qr', ZIP, '.'], { cwd: OUT });
+}
 console.log(`Chrome: ${path.relative(ROOT, OUT)} e ${path.relative(ROOT, ZIP)}`);

@@ -133,6 +133,7 @@ porque o Firefox comum só instala extensão assinada, ou use o Firefox Develope
 ## Testes
 
 ```bash
+npm run test:setup   # uma vez por máquina: baixa o Chromium do Playwright
 npm test
 ```
 

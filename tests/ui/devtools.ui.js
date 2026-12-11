@@ -162,7 +162,8 @@ const SHIM_PAINEL = `
   confere('troca para cURL', codigo.startsWith('curl -X POST') && codigo.includes('-b "s=1"'));
   await p.click('#copiarCodigo');
   await p.waitForTimeout(100);
-  const copiado = await p.evaluate(() => navigator.clipboard.readText());
+  // A área de transferência do Windows grava as quebras de linha como \r\n.
+  const copiado = (await p.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n');
   confere('copiar código', copiado === codigo && (await p.textContent('#copiarCodigo')).includes('Copiado'));
   confere('linguagem lembrada', (await p.evaluate(() => localStorage.getItem('frr.painel.linguagem'))) === 'curl');
 

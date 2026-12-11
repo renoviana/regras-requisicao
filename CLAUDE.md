@@ -30,7 +30,11 @@ node tests/filtros.bench.js                            # bloqueador: desempenho 
 python tests/firefox/e2e.py                            # bloqueador no Firefox real (Selenium; fora do npm test)
 ```
 
-Os testes de UI usam `playwright`, que não está no `package.json`: precisa estar instalado no ambiente. O
+Os testes de UI usam o `playwright`, fixo nas `devDependencies` (2026-12-11). Numa máquina nova, rode
+`npm run test:setup` uma vez antes do `npm test`: ele baixa o Chromium do Playwright (~120 MB), que não vem no
+`npm install` de propósito. No Windows a área de transferência grava `\r\n`: teste que lê o que foi copiado normaliza
+as quebras de linha. O `build-chrome.js` usa o `tar.exe` do Windows para gerar o zip (o sistema não tem `zip`, e o
+`tar` do Git Bash é o GNU, que não grava zip). O
 `tests/firefox/e2e.py` instala a extensão num Firefox real pelo Selenium (`--allow-system-access` para achar o
 endereço `moz-extension://` e mexer no storage pela página de opções); dá para usar o mesmo método para conferir outras
 APIs do Firefox (`filterResponseData`, content scripts), que não têm teste automático.
