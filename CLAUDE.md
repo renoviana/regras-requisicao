@@ -132,7 +132,10 @@ Funcionalidades só do Firefox:
 ### Sincronização (Firefox)
 
 `src/background/sync.js` faz login com Google (`identity.launchWebAuthFlow`, troca do ID token em
-`POST /api/auth/google` da `assistant_api`) e o ciclo `GET`/`PUT /api/regras/` com versão e até 3 tentativas em `409`.
+`POST /api/v1/sessoes` da `assistant_api`, com `provedor: GOOGLE` e `destino: EXTENSAO`; client id em
+`GET /api/v1/configuracao-autenticacao`) e o ciclo `GET`/`PUT /api/v1/regras-requisicao` com versão e até 3 tentativas
+em `409` (Problem Details `VERSAO_DESATUALIZADA`). Contrato v1 desde 2026-12-11 (versão 0.12.0 nas duas lojas); a API
+mantém as rotas antigas (`/api/auth/google*`, `/api/regras/`) como exceção temporária até as lojas publicarem esta versão.
 A junção é regra a regra em `syncmerge.js` (a mais nova vence, exclusões deixam registro). O interruptor `enabled` não
 é sincronizado. O plano da integração com a API está em `docs/plans/`.
 

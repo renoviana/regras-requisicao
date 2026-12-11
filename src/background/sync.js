@@ -1,9 +1,11 @@
 /*
- * Sincronização das regras pela assistant_api (`/api/regras/`), com login pelo Google.
+ * Sincronização das regras pela assistant_api (`/api/v1/regras-requisicao`, contrato v1 desde 2026-12-11), com
+ * login pelo Google.
  *
- * - Login: a extensão lê o client id em `<servidor>/api/auth/google/config` (o mesmo do botão do Garimpo e do
+ * - Login: a extensão lê o client id em `<servidor>/api/v1/configuracao-autenticacao` (o mesmo do botão do Garimpo e do
  *   /login), pede um ID token ao Google por identity.launchWebAuthFlow (com nonce conferido na volta) e o troca em
- *   `POST /api/auth/google` pela sessão da extensão. Essa sessão só abre /api/regras/ e fica presa ao token da API que
+ *   `POST /api/v1/sessoes` (`provedor: GOOGLE`, `destino: EXTENSAO`) pela sessão da extensão. Essa sessão só abre as
+ *   regras e fica presa ao token da API que
  *   o usuário já tem; nenhum token novo é emitido.
  * - Ciclo: baixa o estado do servidor, junta com o local regra por regra (syncmerge.js), grava no local o que mudou e
  *   envia com a versão lida. Com 409 (outro computador gravou antes), repete até MAX_CONFLITOS vezes. Roda ao entrar,
@@ -21,6 +23,9 @@
   const SYNC_INTERVAL_MS = 5 * 60 * 1000;
   const PUSH_DELAY_MS = 2000;
   const MAX_CONFLITOS = 3;
+  // Dados que a sincronização manda ao servidor (declarados como opcionais no manifest): o login do Google e o e-mail
+  // que vem nele. A página de opções pede o consentimento ao clicar em "Entrar com Google".
+  const DADOS_SYNC = ['authenticationInfo', 'personallyIdentifyingInfo'];
 
   class SyncError extends Error {
     constructor(message, code) {
@@ -123,23 +128,35 @@
       return idToken;
     }
 
+    // Firefox anterior ao 140 não conhece data_collection: aí não há consentimento a conferir.
+    async function consentiu() {
+      if (!api.permissions || !api.permissions.contains) return true;
+      try {
+        return await api.permissions.contains({ data_collection: DADOS_SYNC });
+      } catch (e) {
+        return true;
+      }
+    }
+
     async function login(server) {
+      if (!(await consentiu())) throw new SyncError('Sem permissão para enviar o login ao servidor.', 'login');
       const base = normalizarServidor(server != null ? server : (await getConfig()).server);
-      const conf = await doFetch(`${base}/api/auth/google/config`);
+      const conf = await doFetch(`${base}/api/v1/configuracao-autenticacao`);
       if (conf.status === 404) throw new SyncError('O login com Google está desligado nesse servidor.', 'config');
       if (!conf.ok) throw new SyncError(`O servidor respondeu ${conf.status}.`, 'http');
-      const { client_id: clientId } = await lerJson(conf);
+      const { google_client_id: clientId } = await lerJson(conf);
       if (!clientId) throw new SyncError('O servidor não informou o client id do Google.', 'config');
 
       const idToken = await pedirIdToken(clientId);
-      const res = await doFetch(`${base}/api/auth/google`, {
+      const res = await doFetch(`${base}/api/v1/sessoes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential: idToken, destino: 'extensao' }),
+        body: JSON.stringify({ provedor: 'GOOGLE', credential: idToken, destino: 'EXTENSAO' }),
       });
       const corpo = await lerJson(res);
-      if (res.status === 403) throw new SyncError(corpo.message || 'Esta conta do Google não tem acesso.', 'login');
-      if (!res.ok || !corpo.sessao) throw new SyncError(corpo.message || `O servidor respondeu ${res.status}.`, 'login');
+      // Erros em Problem Details (RFC 9457): `detail` é a mensagem para a pessoa.
+      if (res.status === 403) throw new SyncError(corpo.detail || 'Esta conta do Google não tem acesso.', 'login');
+      if (!res.ok || !corpo.sessao) throw new SyncError(corpo.detail || `O servidor respondeu ${res.status}.`, 'login');
 
       await setConfig({ server: base, sessao: corpo.sessao, email: corpo.email || '', active: true });
       await setStatus({ state: 'ok', email: corpo.email || '', error: '' });
@@ -156,7 +173,7 @@
     // ---------- servidor ----------
     async function request(cfg, method, body) {
       if (!cfg.sessao) throw new SyncError('Entre de novo com o Google.', 'login');
-      const res = await doFetch(`${cfg.server}/api/regras/`, {
+      const res = await doFetch(`${cfg.server}/api/v1/regras-requisicao`, {
         method,
         headers: Object.assign({ Authorization: `Bearer ${cfg.sessao}` }, body ? { 'Content-Type': 'application/json' } : {}),
         body: body ? JSON.stringify(body) : undefined,
@@ -184,6 +201,10 @@
     async function runSync() {
       const cfg = await getConfig();
       if (!cfg.active) return { skipped: true };
+      if (!(await consentiu())) {
+        await setStatus({ state: 'login', error: 'A permissão de envio dos dados foi retirada.' });
+        return { skipped: true };
+      }
       await setStatus({ state: 'syncing', error: '' });
       try {
         for (let tentativa = 0; tentativa <= MAX_CONFLITOS; tentativa++) {
@@ -210,7 +231,7 @@
           }
           if (res.status !== 409) {
             const corpo = await lerJson(res);
-            throw new SyncError(corpo.message || `O servidor respondeu ${res.status}.`, 'http');
+            throw new SyncError(corpo.detail || `O servidor respondeu ${res.status}.`, 'http');
           }
           // 409: outro computador gravou no meio. Baixa de novo e junta.
         }

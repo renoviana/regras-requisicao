@@ -48,7 +48,7 @@ const CLIENT_ID = 'garimpo.apps.googleusercontent.com';
 
 const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
 
-/** API falsa: /api/auth/google/config, /api/auth/google e /api/regras/ com a mesma regra de versão do servidor. */
+/** API falsa (contrato v1): configuracao-autenticacao, sessoes e regras-requisicao, com a regra de versão do servidor. */
 function fakeApi() {
   const st = {
     docs: new Map(), // telegram_id -> {regras, datas, exclusoes, versao}
@@ -66,21 +66,22 @@ function fakeApi() {
     const u = new URL(url);
     st.calls.push(`${method} ${u.pathname}`);
     assert.equal(u.origin, SERVIDOR);
-    if (u.pathname === '/api/auth/google/config') return st.googleLigado ? json(200, { client_id: CLIENT_ID }) : json(404, {});
-    if (u.pathname === '/api/auth/google' && method === 'POST') {
+    if (u.pathname === '/api/v1/configuracao-autenticacao') return st.googleLigado ? json(200, { google_client_id: CLIENT_ID }) : json(404, {});
+    if (u.pathname === '/api/v1/sessoes' && method === 'POST') {
       const corpo = JSON.parse(opts.body);
-      assert.equal(corpo.destino, 'extensao');
+      assert.equal(corpo.provedor, 'GOOGLE');
+      assert.equal(corpo.destino, 'EXTENSAO');
       const dados = JSON.parse(Buffer.from(corpo.credential.split('.')[1], 'base64url').toString());
       assert.equal(dados.aud, CLIENT_ID);
       const tid = st.usuarios[dados.email];
-      if (!tid) return json(403, { message: 'Esta conta do Google não tem acesso' });
+      if (!tid) return json(403, { detail: 'Esta conta do Google não tem acesso' });
       const sessao = 'sessao-' + ++st.contador;
       st.sessoes.set(sessao, tid);
-      return json(200, { sessao, email: dados.email, telegram_id: tid });
+      return json(201, { sessao, email: dados.email, telegram_id: tid });
     }
-    if (u.pathname === '/api/regras/') {
+    if (u.pathname === '/api/v1/regras-requisicao') {
       const tid = st.sessoes.get(((opts.headers || {}).Authorization || '').replace('Bearer ', ''));
-      if (!tid) return json(401, { message: 'Não autorizado' });
+      if (!tid) return json(401, { detail: 'Não autorizado' });
       const doc = st.docs.get(tid) || { regras: [], datas: {}, exclusoes: {}, versao: 0 };
       if (method === 'GET') return json(200, JSON.parse(JSON.stringify(doc)));
       if (method === 'PUT') {
@@ -91,7 +92,7 @@ function fakeApi() {
         }
         const corpo = JSON.parse(opts.body);
         const atual = st.docs.get(tid) || { versao: 0 };
-        if (corpo.versao !== atual.versao) return json(409, { versao: atual.versao });
+        if (corpo.versao !== atual.versao) return json(409, { code: 'VERSAO_DESATUALIZADA', versao: atual.versao });
         st.docs.set(tid, { regras: corpo.regras, datas: corpo.datas, exclusoes: corpo.exclusoes, versao: atual.versao + 1 });
         return json(200, { versao: atual.versao + 1 });
       }
@@ -102,6 +103,7 @@ function fakeApi() {
 }
 
 function device(server, clock, opcoes = {}) {
+  if (!opcoes.semConsentimento) opcoes.semConsentimento = () => false;
   const data = { rules: [] };
   const listeners = [];
   const timers = [];
@@ -123,6 +125,12 @@ function device(server, clock, opcoes = {}) {
         },
       },
       onChanged: { addListener: (l) => listeners.push(l) },
+    },
+    permissions: {
+      async contains(p) {
+        assert.deepEqual(p, { data_collection: ['authenticationInfo', 'personallyIdentifyingInfo'] });
+        return !opcoes.semConsentimento();
+      },
     },
     identity: {
       getRedirectURL: () => 'https://hash.extensions.allizom.org/',
@@ -213,7 +221,7 @@ test('409: outro computador gravou no meio; baixa de novo, junta e grava as duas
 
   assert.deepEqual(A.data.rules.map((x) => x.id).sort(), ['minha', 'x']);
   assert.deepEqual(server.docs.get(42).regras.map((x) => x.id).sort(), ['minha', 'x']);
-  assert.ok(server.calls.filter((c) => c === 'PUT /api/regras/').length >= 2);
+  assert.ok(server.calls.filter((c) => c === 'PUT /api/v1/regras-requisicao').length >= 2);
 });
 
 test('conflito sem fim desiste com erro, sem travar', async () => {
@@ -227,11 +235,11 @@ test('conflito sem fim desiste com erro, sem travar', async () => {
     return original(url, opts);
   };
   clock.t += 5;
-  await A.save([r('nova')]);
+  await A.save([r('ads'), r('nova')]);
   await A.flush();
   assert.equal(A.data.syncStatus.state, 'error');
   assert.match(A.data.syncStatus.error, /ao mesmo tempo/);
-  assert.equal(server.calls.filter((c) => c === 'GET /api/regras/').length >= MAX_CONFLITOS + 1, true);
+  assert.equal(server.calls.filter((c) => c === 'GET /api/v1/regras-requisicao').length >= MAX_CONFLITOS + 1, true);
 });
 
 test('login: nonce que não confere, e-mail sem acesso e Google desligado no servidor', async () => {
@@ -275,7 +283,7 @@ test('desconectada não fala com o servidor, mas registra as datas', async () =>
   assert.equal(A.data.syncConfig.sessao, '');
 
   const antes = server.calls.length;
-  await A.save([r('nova')]);
+  await A.save([r('ads'), r('nova')]);
   await A.flush();
   assert.equal(server.calls.length, antes);
   assert.ok(A.data.ruleMeta.nova);
@@ -289,7 +297,7 @@ test('edição durante a sincronização não é sobrescrita', async () => {
   const original = server.fetch;
   // Enquanto o servidor responde ao GET, o usuário salva uma regra.
   server.fetch = async (url, opts = {}) => {
-    if ((opts.method || 'GET') === 'GET' && url.endsWith('/api/regras/')) {
+    if ((opts.method || 'GET') === 'GET' && url.endsWith('/api/v1/regras-requisicao')) {
       server.fetch = original;
       clock.t += 10;
       await A.save([r('durante')]);
@@ -301,4 +309,26 @@ test('edição durante a sincronização não é sobrescrita', async () => {
   await A.flush();
   assert.deepEqual(A.data.rules.map((x) => x.id), ['durante']);
   assert.deepEqual(server.docs.get(42).regras.map((x) => x.id), ['durante']);
+});
+
+test('sem o consentimento de envio dos dados não entra nem sincroniza', async () => {
+  const server = fakeApi();
+  const clock = { t: 1_000_000 };
+  let negado = true;
+  const A = device(server, clock, { semConsentimento: () => negado });
+  await assert.rejects(A.sync.login(SERVIDOR), /permissão/);
+  assert.equal(A.data.syncConfig, undefined);
+
+  negado = false;
+  await A.save([r('ads')]);
+  await A.sync.login(SERVIDOR);
+  assert.equal(A.data.syncStatus.state, 'ok');
+
+  // Permissão retirada depois (em about:addons): para de falar com o servidor e pede login.
+  negado = true;
+  const versao = server.docs.get(42).versao;
+  await A.save([r('ads'), r('nova')]);
+  await A.flush();
+  assert.equal(server.docs.get(42).versao, versao);
+  assert.equal(A.data.syncStatus.state, 'login');
 });

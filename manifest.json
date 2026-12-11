@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Regras de Requisição",
-  "version": "0.11.0",
-  "description": "Redireciona, reescreve, bloqueia, atrasa e modifica requisições e respostas HTTP, headers, user-agent e injeta scripts.",
+  "version": "0.12.0",
+  "description": "Bloqueie, redirecione e modifique requisições, headers, respostas e user-agent, injete scripts e inspecione tudo no DevTools.",
   "browser_specific_settings": {
     "gecko": {
       "id": "regras-requisicao@local",
@@ -10,6 +10,10 @@
       "data_collection_permissions": {
         "required": [
           "none"
+        ],
+        "optional": [
+          "authenticationInfo",
+          "personallyIdentifyingInfo"
         ]
       }
     }

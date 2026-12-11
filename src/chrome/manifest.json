@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Regras de Requisição",
-  "version": "0.2.0",
-  "description": "Redireciona, reescreve, bloqueia, atrasa e modifica requisições e respostas HTTP, headers, user-agent e injeta scripts.",
+  "version": "0.12.0",
+  "description": "Bloqueie, redirecione e modifique requisições, headers, respostas e user-agent, injete scripts e inspecione tudo no DevTools.",
   "minimum_chrome_version": "120",
   "permissions": [
     "declarativeNetRequest",
