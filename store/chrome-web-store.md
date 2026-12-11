@@ -19,14 +19,14 @@ Os nomes das abas e dos campos podem variar um pouco conforme o idioma e a vers�
 |---|---|
 | Arquivo | `dist/regras-requisicao-chrome.zip` (gere com `npm run build:chrome`) |
 
-A versão do manifest (`0.2.0`) precisa subir a cada envio novo. Ela vem do `manifest.json` da raiz.
+A versão do manifest precisa subir a cada envio novo. Ela vem do `manifest.json` da raiz.
 
 ## 2. Página na loja (Store listing)
 
 | Campo | O que pôr |
 |---|---|
 | Nome | Vem do manifest: **Regras de Requisição** |
-| Resumo | Vem do manifest (119 de 132 caracteres): *Redireciona, reescreve, bloqueia, atrasa e modifica requisições e respostas HTTP, headers, user-agent e injeta scripts.* |
+| Resumo | Vem do manifest (125 de 132 caracteres): *Bloqueie, redirecione e modifique requisições, headers, respostas e user-agent, injete scripts e inspecione tudo no DevTools.* |
 | Descrição | Texto abaixo |
 | Categoria | **Ferramentas do desenvolvedor** (Developer Tools) |
 | Idioma | **Português (Brasil)** |
@@ -51,11 +51,19 @@ O QUE DÁ PARA FAZER
 • Parâmetros de query: adicione, troque ou remova.
 • Modificar headers da requisição e da resposta: Authorization, CORS, cache, o que precisar.
 • Trocar o User-Agent: emule iPhone, Android, iPad e outros (header e navigator.userAgent).
+• Seletor de user-agent no ícone da barra: 32 predefinições em grupos (navegadores, celulares, robôs), para o site atual ou para todo o navegador, com navigator e Client Hints coerentes. Salve as suas também.
 • Simular respostas de API: substitua o corpo inteiro, procure e troque, ou mescle JSON numa resposta de fetch/XHR.
 • Modificar o corpo de POST/PUT enviados pela página.
 • Cancelar requisições por palavra-chave ou URL, com um aviso no canto da página mostrando o que foi bloqueado.
 • Atrasar requisições para simular rede lenta.
-• Inserir JavaScript ou CSS em qualquer site.
+• Inserir JavaScript ou CSS em qualquer site, ou importar userscripts do Tampermonkey.
+
+PAINEL "FERRAMENTAS" NO DEVTOOLS
+• Lista as requisições da aba e mostra quais regras agiram em cada uma.
+• Detalhes da requisição: headers, corpo e resposta formatada (em árvore ou texto puro).
+• Gera o código da requisição em Python, JavaScript, cURL, PHP e Go.
+• Cria uma regra a partir de uma requisição, pelo menu de contexto.
+• Editor de cookies do site: ver, criar, editar, apagar, importar e exportar.
 
 CONDIÇÕES FLEXÍVEIS
 • Compare URL, host ou caminho com "igual a", "contém", regex ou wildcard.
@@ -134,7 +142,8 @@ Não há login nem servidor. Para testar:
 1. Abra as opções da extensão (ícone na barra → Gerenciar).
 2. Nova regra → Cancelar requisição → condição "Requisição · URL · contém · /ads/" → Salvar. Abra um site com anúncios: os pedidos com "/ads/" são bloqueados e aparece um aviso no canto superior direito.
 3. Nova regra → Modificar headers → "Definir X-Teste = ok" nos headers da requisição → Salvar. Em https://httpbin.org/headers o header aparece na resposta.
-4. Inserir scripts exige ligar "Permitir scripts do usuário" em chrome://extensions → Detalhes desta extensão.
+4. Abra o DevTools (F12) → aba "Ferramentas": aparecem as requisições da aba e a visão Cookies.
+5. Inserir scripts exige ligar "Permitir scripts do usuário" em chrome://extensions → Detalhes desta extensão.
 ```
 
 ## Depois do envio

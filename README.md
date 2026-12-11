@@ -318,6 +318,10 @@ Opcional, pela janela **Sincronização** da página de opções. As regras fica
 (`https://renoviana.com.br`, plano `2026-12-01_regras_extensao_sincronizadas.md` lá e no `assistant_model`).
 
 - **Login:** "Entrar com Google".
+  - Antes do login, o Firefox (140 ou mais novo) pede a permissão de envio de dados: o manifest declara como
+    opcionais em `data_collection_permissions` as categorias `authenticationInfo` (o login do Google) e
+    `personallyIdentifyingInfo` (o e-mail que vem nele). Sem ela, o login não acontece. Se ela for retirada em
+    `about:addons`, a sincronização para de falar com o servidor e pede para entrar de novo.
   - A extensão lê o client id em `<servidor>/api/auth/google/config`. É o mesmo client do botão do Garimpo e do
     `/login` da API.
   - Ela pede um ID token ao Google por `identity.launchWebAuthFlow` e confere o `nonce` na volta.

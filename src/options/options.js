@@ -645,6 +645,18 @@ async function syncCall(type, extra, button) {
   }
 }
 
+// Consentimento para os dados da sincronização (data_collection opcional do manifest). Precisa ser pedido direto no
+// clique. Firefox anterior ao 140 recusa a chave desconhecida: segue sem pedir.
+function pedirConsentimentoSync() {
+  const dados = { data_collection: ['authenticationInfo', 'personallyIdentifyingInfo'] };
+  if (!browser.permissions || !browser.permissions.request) return Promise.resolve(true);
+  try {
+    return browser.permissions.request(dados).catch(() => true);
+  } catch (e) {
+    return Promise.resolve(true);
+  }
+}
+
 function setupSync() {
   if (!SYNC_AVAILABLE) return;
   const modal = document.getElementById('syncModal');
@@ -660,7 +672,11 @@ function setupSync() {
   document.getElementById('syncLogin').addEventListener('click', (e) => {
     const server = document.getElementById('syncServer').value.trim();
     if (!server) { alert('Informe o endereço do servidor.'); return; }
-    syncCall('sync-login', { server }, e.currentTarget);
+    const botao = e.currentTarget;
+    pedirConsentimentoSync().then((ok) => {
+      if (ok) syncCall('sync-login', { server }, botao);
+      else alert('Sem a permissão, a sincronização não pode enviar o login ao servidor.');
+    });
   });
   document.getElementById('syncNow').addEventListener('click', (e) => syncCall('sync-now', {}, e.currentTarget));
   document.getElementById('syncLogout').addEventListener('click', (e) => {

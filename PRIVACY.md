@@ -34,7 +34,7 @@ Se você entrar com o Google na janela de sincronização (na versão do Firefox
 servidor `renoviana.com.br`, operado por nós, para aparecer nos seus outros computadores. São enviadas as regras, como
 você as criou (elas podem conter o que você mesmo escreveu, como valores de headers), e as datas de alteração e de
 exclusão de cada regra. Do login com o Google, a extensão usa só o seu e-mail, para identificar a sua conta. A
-sincronização usa HTTPS, e só a sua conta lê as suas regras. Ao sair, nada mais é enviado.
+sincronização usa HTTPS, e só a sua conta lê as suas regras. O Firefox pede a sua permissão para esse envio antes do login, e você pode retirá-la quando quiser no gerenciador de extensões. Ao sair, nada mais é enviado.
 
 ## Compartilhamento
 
